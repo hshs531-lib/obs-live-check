@@ -32,6 +32,9 @@
   const S = { step: 1, prep: null, uses: new Set(saved.uses || Object.keys(USES)), devs: [], mics: [], mic: { level: 'idle', text: '尚未測試' }, micLabel: '', imported: null, busy: false, remap: false,
     slots: C.SLOTS.map(s => ({ ...s, id: '', label: '', res: '', skip: false, ok: false, level: 'idle', text: '尚未開啟', snap: (saved.snaps || {})[s.key] || '' })), map: {}, items: [], micItems: [], obsPeak: 0, obsMic: { level: 'idle', text: '請對麥克風說話' } };
   window.__S = S;
+  /* Windows 應用程式：音量、OBS 與開啟軟體交給程式處理；一般瀏覽器沒有這個功能 */
+  const view = window.chrome && window.chrome.webview, APP = !!view, Host = { n: 0, wait: new Map(), call(cmd, arg) { return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, { ok, no }); view.postMessage({ id, cmd, arg }); }); } };
+  if (APP) { document.documentElement.classList.add('app'); view.addEventListener('message', e => { const p = Host.wait.get(e.data.id); if (!p) return; Host.wait.delete(e.data.id); e.data.err ? p.no(new Error(e.data.err)) : p.ok(e.data.r); }); }
   const slot = k => S.slots.find(s => s.key === k);
   const tag = (level, text) => el('span', { className: 'tag ' + level, textContent: text || LABEL[level] });
   const say = (id, t, bad) => { $(id).textContent = t; $(id).className = 'msg' + (bad ? ' e' : ''); };
@@ -56,6 +59,7 @@
   const PERM = { cam: ['camera'], mic: ['microphone'], obs: ['loopback-network', 'local-network-access'] }, later = new Set(), agreed = new Set(), blocked = {}, watch = {};
   const ASK = { cam: ['需要使用攝影機', '要開啟攝影機，才能看到每一路的畫面。'], mic: ['需要使用麥克風', '要開啟麥克風，才能檢查聲音。'], obs: ['需要連到這台電腦的 OBS', '要連到 OBS，才能匯入設定與核對畫面。'] };
   async function perm(kind) {
+    if (APP) return 'granted'; /* 應用程式內不需要再詢問 */
     for (const name of PERM[kind]) try {
       const p = await navigator.permissions.query({ name });
       if (!watch[kind]) { watch[kind] = p; p.onchange = () => { if (p.state === 'granted') { later.delete(kind); retry(kind); } }; }
@@ -101,9 +105,9 @@
   function enter(n) {
     if (n === 2) { S.closed = false; if (!S.slots.some(s => s.stream)) openCams(); }
     if (n === 3 && !micStream) openMic();
-    if (n === 5 && !obs.ready) probe(); if (n === 7) drawApps();
+    if (n === 5 && !obs.ready) APP ? appObs() : probe(); if (n === 7) drawApps();
   }
-  addEventListener('focus', () => { if (S.step >= 6) document.querySelectorAll('.app[data-app]').forEach(c => c.redraw()); for (const k of ['cam', 'mic']) if (blocked[k] === 'windows') retry(k); });
+  addEventListener('focus', () => { if (APP && S.step === 1 && S.prepErr && S.prepErr.level === 'red') appPrep(); micChanged(); if (S.step >= 6) document.querySelectorAll('.app[data-app]').forEach(c => c.redraw()); for (const k of ['cam', 'mic']) if (blocked[k] === 'windows') retry(k); });
 
   /* 1 準備 */
   function drawPrep() {
@@ -113,9 +117,33 @@
       lv = p.ok ? 'green' : 'red';
       t = !p.fresh ? '這是較早的結果，請重新執行小工具。' : `系統 ${v(p.sys)}、麥克風 ${v(p.mic)}${p.micName ? '（' + p.micName + '）' : ''}、程式 ${p.n ? v(p.apps) : '目前沒有使用聲音的程式'}。${p.ok ? '' : '有項目沒有調到指定音量。請重新下載最新的小工具再執行，或手動調整。'}${p.ok && p.def === '0' ? '麥克風沒有自動設為 Windows 預設，之後會提供手動步驟。' : ''}`;
     }
+    if (APP && S.prepErr) { lv = S.prepErr.level; t = S.prepErr.text; } else if (APP && !p) t = '正在調整音量…'; else if (APP && p.output) t += `聲音從「${p.output}」輸出。`;
     if (lv !== 'green' && $('manual').checked) { lv = 'yellow'; t = '由你手動調整，網頁無法核對數值。'; }
     S.prepLight = { level: lv, text: t }; b.replaceChildren(el('p', { className: 'note ' + lv, textContent: t }));
   }
+  /* 應用程式：選麥克風。多支時倒數 5 秒，沒有動作就用 Windows 預設 */
+  function pickMic(mics, seconds) {
+    return new Promise(ok => {
+      const d = $('mics'); if (d.open) return ok(null); const def = mics.find(m => m.isDefault) || mics[0]; let left = seconds, timer, v = null;
+      const end = x => { v = x; d.close(); }, paint = () => { $('micsB').textContent = seconds ? `${left} 秒後自動使用目前的預設麥克風。要改用別支，請直接點選。` : '點選後會設為 Windows 預設麥克風。'; $('micsOk').textContent = seconds ? `使用預設（${left}）` : '維持目前的預設'; };
+      $('micsL').replaceChildren(...mics.map(m => el('button', { className: m === def ? 'on' : '', textContent: m.name + (m === def ? '（目前的預設）' : ''), onclick: () => end(m) })));
+      $('micsOk').onclick = () => end(def); d.oncancel = e => e.preventDefault(); d.onclose = () => { clearInterval(timer); ok(v); }; paint(); d.showModal(); $('micsOk').focus();
+      if (seconds) timer = setInterval(() => { left--; left > 0 ? paint() : end(def); }, 1000);
+    });
+  }
+  async function appPrep(change) {
+    if (S.prepping) return; S.prepping = true; notice('n1', 'mic', '');
+    try {
+      const l = await Host.call('audio.list');
+      if (!l.mics.length) {
+        const off = l.disabled.length; S.prep = null; S.prepErr = { level: 'red', text: off ? `麥克風被停用：${l.disabled.join('、')}` : '沒有找到麥克風，請檢查連接。' };
+        const e = el('div', { className: 'alert' }, el('h3', { textContent: off ? '麥克風在 Windows 裡被停用' : '沒有找到麥克風' }), el('ol', {}, ...(off ? ['按下方按鈕開啟 Windows 設定。', '點選要使用的麥克風，按「允許」。', '回到這裡會自動再試。'] : ['檢查麥克風的線或 USB。', '接上後會自動再試。']).map(x => el('li', { textContent: x })))); if (off) e.append(el('button', { className: 'btn sm', textContent: '開啟音效裝置設定', onclick: () => Host.call('open', 'allsound') })); $('n1').replaceChildren(e); return;
+      }
+      let mic = l.mics.find(m => m.isDefault) || l.mics[0]; if (l.mics.length > 1) mic = await pickMic(l.mics, change ? 0 : 5) || mic;
+      const r = await Host.call('audio.prepare', mic.id); S.prepErr = null; const near = (a, b) => Math.abs(a - b) <= 1; S.prep = { ...r, fresh: true, ok: (r.sys < 0 || near(r.sys, 80)) && near(r.mic, 100) && (r.n === 0 || near(r.apps, 80)) }; $('micNowName').textContent = r.micName;
+    } catch (e) { S.prep = null; S.prepErr = { level: 'red', text: '無法調整音量：' + e.message }; } finally { S.prepping = false; drawPrep(); if (S.step === 4) lights(); }
+  }
+  async function appRestore() { try { const r = await Host.call('audio.restore'); S.prep = null; S.prepErr = { level: 'idle', text: r.miss ? `已還原，有 ${r.miss} 個項目已關閉或拔除，沒有還原。` : '已還原成原本的音量與預設麥克風。要開始檢查時，請按「重新調整」。' }; } catch (e) { S.prepErr = { level: 'red', text: e.message }; } drawPrep(); }
   function readHash() { const p = C.parsePrep(location.hash, Date.now()); if (p) { S.prep = p; history.replaceState(null, '', location.pathname + location.search); drawPrep(); } }
 
   /* 2 畫面 */
@@ -221,13 +249,13 @@
     try {
     if (!await allow('mic', 'n3', manual)) return;
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : APP ? { ideal: 'default' } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       const t = micStream.getAudioTracks()[0]; S.micLabel = t.label; t.onended = () => { stopMic(); setMic('red', '麥克風已中斷'); notice('n3', 'mic', 'missing'); };
       t.onmute = () => setMic('red', '麥克風被系統靜音，請解除後重新測試。');
       S.mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-      $('micSel').replaceChildren(...S.mics.map(d => el('option', { value: d.deviceId, textContent: d.label }))); $('micSel').value = t.getSettings().deviceId; $('micSel').disabled = false;
+      $('micSel').replaceChildren(...S.mics.map(d => el('option', { value: d.deviceId, textContent: d.label }))); $('micSel').value = t.getSettings().deviceId; S.micId = t.getSettings().deviceId; $('micSel').disabled = false;
       ac = ac || new AudioContext(); ac.resume(); an = ac.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize); ac.createMediaStreamSource(micStream).connect(an);
-      zero = Date.now(); $('talk').disabled = false;
+      if (APP) $('micNowName').textContent = C.cleanMic(t.label); zero = Date.now(); $('talk').disabled = false;
       const p = S.prep; if (p && p.micName && !t.label.includes(p.micName)) setMic('idle', `小工具調整的是「${p.micName}」，這裡選的是另一支。請確認選對麥克風，再開始測試。`);
     } catch (e) { const why = C.blockReason(e, await perm('mic')); notice('n3', 'mic', why); setMic('red', '麥克風沒有開啟，請依上方說明處理'); }
     } finally { S.micOpening = false; if (S.step !== 3 && S.step !== 4 && micStream) stopMic(); }
@@ -271,6 +299,21 @@
     S.remap = remap; $('t5').textContent = remap ? '連線到 OBS，檢查裝置' : '匯入 OBS';
     $('doImport').classList.toggle('hide', remap); $('opts').classList.toggle('hide', !obs.ready); $('opts').querySelector('.row').classList.toggle('hide', remap); go(5); if (obs.ready) after();
   }
+  /* 應用程式：開啟 OBS、啟用連線功能並自動登入。失敗時改用手動連線 */
+  async function appObs(restart) {
+    if (S.obsBusy || obs.ready || S.step !== 5) return; S.obsBusy = true; $('manualConn').classList.add('hide'); $('n5').replaceChildren(); let manual = false;
+    const tell = (title, steps, btn, fn) => { const e = el('div', { className: 'alert info' }, el('h3', { textContent: title }), el('ol', {}, ...steps.map(x => el('li', { textContent: x })))); if (btn) e.append(el('button', { className: 'btn sm', textContent: btn, onclick: fn })); $('n5').replaceChildren(e); };
+    await run('connMsg', restart ? '重新開啟 OBS' : '正在開啟 OBS 並連線', async () => {
+      const i = await Host.call(restart ? 'obs.restart' : 'obs.prepare');
+      if (i.state === 'missing') return tell('這台電腦沒有安裝 OBS', ['按下方按鈕，下載並安裝 OBS。', '安裝後回到這裡，按「再試一次」。'], '前往 OBS 下載頁', () => Host.call('open', 'obsDownload'));
+      if (i.state === 'restart') return tell('OBS 需要重新開啟一次', ['OBS 的連線功能還沒啟用，要先關閉 OBS 才能設定。', '錄影或直播進行中時，請先停止。'], '關閉並重新開啟 OBS', () => appObs(true));
+      const end = Date.now() + 60000; let last;
+      while (Date.now() < end) { try { await obs.connect(i.port, i.password); await obs.call('GetSceneCollectionList'); break; } catch (e) { last = e; if (e.code === 'auth') break; if (obs.ready) obs.close(); await wait(1500); } }
+      i.password = ''; if (!obs.ready) { manual = true; throw new Error('無法自動連線，請改用下方的手動方式。' + (last ? last.message : '')); }
+      say('connMsg', `已連線，OBS 版本 ${(await obs.call('GetVersion')).obsVersion}`); await after();
+    });
+    if (!obs.ready) { if ($('connMsg').textContent) manual = true; if (manual) $('manualConn').classList.remove('hide'); $('n5').append(el('button', { className: 'btn ghost sm', textContent: '再試一次', onclick: () => appObs() })); } S.obsBusy = false;
+  }
   async function connect(ev) {
     ev.preventDefault(); const port = $('port').value.trim();
     if (!/^\d{1,5}$/.test(port) || +port < 1 || +port > 65535) return say('connMsg', '連接埠要是 1 到 65535 的數字，預設是 4455。', true);
@@ -301,7 +344,7 @@
     S.present = C.SLOTS.filter(s => have.includes(s.name)).map(s => s.key); S.opt.skip = C.SLOTS.map(s => s.key).filter(k => !S.present.includes(k));
     const first = C.SLOTS.find(s => have.includes(s.name)).name;
     S.items = await obs.items(first, C.KIND.camProp); S.micItems = await obs.items(C.MIC, C.KIND.micProp); await how();
-    const cur = (await obs.current()).mic; const m = isNew ? C.matchMic(S.micItems, S.obsLabel) : S.micItems.some(i => i.itemValue === cur) ? cur : '';
+    const cur = (await obs.current()).mic; const m = APP && S.micItems.some(i => i.itemValue === 'default') ? 'default' : isNew ? C.matchMic(S.micItems, S.obsLabel) : S.micItems.some(i => i.itemValue === cur) ? cur : '';
     S.micVal = m; await obs.setMic(m, S.micMul); S.obsMic = { level: 'idle', text: m ? '請對麥克風說話' : '找不到原本的麥克風，請重新選擇' }; S.obsPeak = 0; S.said = false;
     S.sceneNames = (await obs.call('GetSceneList')).scenes.map(s => s.sceneName).reverse();
     if (!isNew && !store.get().opt) say('connMsg', ''); drawMaps(); go(6); store.put({ coll: S.imported.name, opt: { w: S.opt.w, h: S.opt.h, pipCam: S.opt.pipCam, pipPos: S.opt.pipPos }, micMul: S.micMul, uses: [...S.uses] });
@@ -398,7 +441,7 @@
 
   /* 會議軟體：麥克風跟著 Windows 預設；鏡頭第一次照圖選一次，之後不再顯示 */
   const HOW = { zoom: ['按右上角的齒輪，或個人頭像 →「設定」', '左邊選「視訊」，「攝影機」選這一個', '左邊選「音訊」，「麥克風」選這一個'], teams: ['按右上角的「⋯」→「設定」', '左邊選「裝置」，「相機」選這一個', '同一頁的「麥克風」選這一個'] };
-  const micName = () => C.cleanMic(S.micLabel || ((S.micItems.find(i => i.itemValue === S.micVal) || {}).itemName));
+  const micName = () => C.cleanMic(S.micLabel || (APP && S.prep && S.prep.micName) || ((S.micItems.find(i => i.itemValue === S.micVal) || {}).itemName));
   async function micState() { try { return C.defaultMic(await navigator.mediaDevices.enumerateDevices(), micName()); } catch (e) { return 'unknown'; } }
   const pic = (head, hit) => el('div', { className: 'pic' }, el('span', { textContent: head }), el('span', { className: 'hit', textContent: '✓ ' + hit }));
   function appCard(k, cam, viaObs) {
@@ -411,10 +454,11 @@
       go.onclick = async () => {
         const m = viaObs ? 'runMsg' : 'appMsg'; say(m, '');
         try { if (viaObs && !(await obs.call('GetVirtualCamStatus').catch(() => { throw new Error('這台電腦的 OBS 沒有虛擬攝影機，請重新安裝 OBS。'); })).outputActive) await obs.call('StartVirtualCam'); } catch (e) { return say(m, e.message, true); }
+        if (APP) { try { await Host.call('open', k); } catch (e) { return say(m, e.message, true); } return say(m, `正在開啟 ${A.name}。`); }
         el('a', { href: A.url }).click(); say(m, `正在開啟 ${A.name}。瀏覽器詢問時請按「開啟」；沒有反應時，請從開始功能表開啟。`);
       };
       const parts = [el('h4', { textContent: A.name }), el('div', { className: 'acts' }, go)];
-      if (ms === 'diff') parts.push(el('div', { className: 'alert' }, el('h3', { textContent: 'Windows 預設的麥克風不是剛才測試的這一支' }), el('ol', {}, ...['執行「更換麥克風.bat」，選擇「' + mic + '」。', '或按下方按鈕，在「輸入」點選這支麥克風，設為預設的音訊與通訊裝置。', '改好後，這裡會自動更新。'].map(x => el('li', { textContent: x }))), el('a', { className: 'btn sm', href: 'ms-settings:sound', textContent: '開啟聲音設定' })));
+      if (ms === 'diff') parts.push(el('div', { className: 'alert' }, el('h3', { textContent: 'Windows 預設的麥克風不是剛才測試的這一支' }), el('ol', {}, ...[...(APP ? [] : ['執行「更換麥克風.bat」，選擇「' + mic + '」。']), (APP ? '' : '或') + '按下方按鈕，在「輸入」點選這支麥克風，設為預設的音訊與通訊裝置。', '改好後，這裡會自動更新。'].map(x => el('li', { textContent: x }))), el('a', { className: 'btn sm', href: 'ms-settings:sound', textContent: '開啟聲音設定' })));
       else if (ms === 'unknown') parts.push(el('p', { className: 'note yellow', textContent: `無法確認 Windows 預設的麥克風，請在 ${A.name} 裡確認麥克風是「${mic}」。` }));
       if (known) parts.push(el('p', { className: 'note green', textContent: `鏡頭已在這台電腦設定過（${cam}），開啟後即可使用。` + (ms === 'ok' ? '麥克風也是測試過的這一支。' : '麥克風還需要處理。') }), el('button', { className: 'btn ghost sm', textContent: '畫面不對，重新設定', onclick: () => { redo = true; draw(); } }));
       else {
@@ -451,11 +495,23 @@
   $('rescan').onclick = () => run('mapMsg', '重新偵測裝置', async () => { S.isNew = false; await load(detect, false); });
   $('obsMic').onchange = e => run('mapMsg', '更換麥克風', async () => { S.micVal = e.target.value; await obs.setMic(S.micVal, S.micMul); S.obsPeak = 0; S.obsMic = { level: 'idle', text: S.micVal ? '請對麥克風說話' : '請選擇麥克風' }; final(); });
   $('clear').onclick = () => { try { localStorage.removeItem(STORE); } catch (e) { /* 略過 */ } S.slots.forEach(s => { s.snap = ''; }); $('clear').textContent = '已清除'; };
+  /* 測試後預設麥克風變了，就不能沿用綠燈 */
+  async function micChanged() {
+    if (!APP || !S.micLabel || S.prepping || ![3, 4].includes(S.step) || await micState() !== 'diff') return; const list = await navigator.mediaDevices.enumerateDevices(), d = list.find(x => x.deviceId === 'default');
+    await openMic(); setMic('red', `預設麥克風已變更為「${C.cleanMic(d && d.label)}」，請重新測試。`); if (S.step === 4) lights();
+  }
   let dc; if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(dc); dc = setTimeout(() => {
     if (S.step === 2 && !S.closed && !['later', 'blocked', 'dismissed', 'windows'].includes(blocked.cam) && free().length) openCams(false, true);
     if (S.step === 3 && !micStream && blocked.mic === 'missing') openMic();
     if (S.step >= 6) document.querySelectorAll('.app[data-app]').forEach(c => c.redraw());
+    if (APP && S.step === 1 && S.prepErr && !S.prep && S.prepErr.level === 'red') appPrep(); micChanged();
   }, 900); });
   addEventListener('hashchange', readHash); addEventListener('beforeunload', e => { if (S.busy) e.preventDefault(); });
-  drawPrep(); readHash(); drawCams(); go(1);
+  if (APP) {
+    const LINK = { 'ms-settings:sound': 'sound', 'ms-settings:apps-volume': 'mixer', 'ms-settings:privacy-microphone': 'micPrivacy', 'ms-settings:privacy-webcam': 'camPrivacy', 'https://studio.youtube.com/': 'youtube' };
+    document.addEventListener('click', e => { const a = e.target.closest('a[href]'), k = a && LINK[a.getAttribute('href')]; if (k) { e.preventDefault(); Host.call('open', k).catch(() => {}); } });
+    $('appPrep').classList.remove('hide'); $('micNow').classList.remove('hide'); $('t53').textContent = '選擇設定並匯入';
+    $('reprep').onclick = () => appPrep(); $('changeMic').onclick = () => appPrep(true); $('restore').onclick = appRestore; $('changeMic2').onclick = async () => { await appPrep(true); openMic(undefined, true); };
+  }
+  drawPrep(); readHash(); drawCams(); go(1); if (APP) appPrep();
 })();

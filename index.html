@@ -44,8 +44,10 @@
     <div class="card quick"><div><h2>換了 USB 孔，或每次開播前</h2><p>已經匯入過的電腦，可以直接檢查 OBS 的來源並重新對應，不必重做設定。</p></div><button class="btn ghost" id="goRemap">檢查並重新對應裝置</button></div>
     <div class="card"><h2>準備測試環境</h2>
       <p>請先<b>關閉 OBS、相機程式和其他會用到鏡頭的程式</b>，並開好 Zoom 或 Teams（先不要加入會議）。</p>
-      <div id="prepBox"></div>
-      <div class="two">
+      <div id="n1"></div><div id="prepBox"></div>
+      <div class="acts hide" id="appPrep"><button class="btn" id="reprep">重新調整</button><button class="btn ghost" id="changeMic">更換麥克風</button><button class="btn ghost" id="restore">還原原本的音量</button></div>
+      <div class="note web-only">Windows 電腦可以改用應用程式，音量、麥克風和 OBS 連線都會自動處理。<a href="https://github.com/hshs531-lib/obs-live-check/releases/latest" target="_blank" rel="noopener noreferrer">下載 Windows 應用程式</a></div>
+      <div class="two web-only">
         <div class="sub"><h3>用小工具自動調整</h3>
           <ol><li>下載後，在檔案上按右鍵選「解壓縮全部」。</li><li>執行「環境準備.bat」。它會把系統與程式音量調成 80%、麥克風調成 100%，解除靜音，並把麥克風設為 Windows 預設。</li><li>完成後會自動回到這個網頁。</li></ol>
           <a class="btn" href="tools/live-check-prep.zip" download>下載環境準備小工具</a>
@@ -76,7 +78,8 @@
     <div id="n3"></div>
     <div class="two">
       <div><div class="acts"><button class="btn" id="openMic">重新開啟麥克風</button></div>
-        <label class="f">麥克風<select id="micSel" disabled><option>尚未開啟</option></select></label>
+        <label class="f web-only">麥克風<select id="micSel" disabled><option>尚未開啟</option></select></label>
+        <div class="hide" id="micNow"><p>使用 Windows 預設麥克風：<b id="micNowName"></b></p><button class="btn ghost sm" id="changeMic2">更換麥克風</button></div>
         <div class="meter" role="meter" aria-label="麥克風音量" aria-valuemin="-60" aria-valuemax="0" id="meter"><i></i><b style="left:41.7%"></b></div>
         <p class="hint">線的右側是合適的音量。</p></div>
       <div class="sub"><h3>說話測試</h3><p>按下按鈕後，用平常的音量說五秒鐘的話。</p><button class="btn" id="talk" disabled>開始五秒測試</button><p class="note" id="micRes" role="status">尚未測試</p></div>
@@ -93,14 +96,14 @@
   <section id="p5" class="panel hide"><div class="card">
     <h2 id="t5">匯入 OBS</h2>
     <div id="n5"></div>
-    <div class="two">
+    <div class="two" id="manualConn">
       <div><h3>1. 開啟 OBS 的連線功能</h3><ol><li>現在開啟 OBS。</li><li>選「工具」→「WebSocket 伺服器設定」，勾選「啟用 WebSocket 伺服器」。</li><li><b>按右下角的「套用」</b>，連線功能才會啟動。</li><li>按「顯示連線資訊」，在「伺服器密碼」旁按「複製」，貼到這裡。</li></ol><p class="hint">瀏覽器詢問是否允許連到這台裝置上的程式時，請選「允許」。密碼不會儲存。截圖求助時，請遮住密碼和 QR 碼。</p></div>
       <form id="conn" autocomplete="off"><h3>2. 連線</h3>
         <label class="f">伺服器密碼<input type="password" id="pw" autocomplete="off" autocapitalize="none"></label>
         <label class="f">連接埠<input type="text" inputmode="numeric" id="port" value="4455" maxlength="5"></label>
         <button class="btn">連線到 OBS</button><p class="msg" id="connMsg" role="status"></p></form>
     </div>
-    <div id="opts" class="hide"><h3>3. 選擇設定並匯入</h3>
+    <div id="opts" class="hide"><h3 id="t53">3. 選擇設定並匯入</h3>
       <div class="row">
         <label class="f">畫質<select id="res"><option value="1920x1080">1080p，每秒 30 格</option><option value="1280x720">720p，每秒 30 格</option></select></label>
         <label class="f">「筆電＋講者」的講者<select id="pipCam"><option value="cam1">攝影機 1</option><option value="cam2">攝影機 2</option><option value="cam3">攝影機 3</option></select></label>
@@ -139,6 +142,7 @@
 </main>
 <footer class="wrap"><p>影像與聲音只在這台電腦處理，不會上傳。確認過的縮圖存在這個瀏覽器。<button class="link" id="clear">清除縮圖與紀錄</button></p><p>版本 <span id="ver"></span></p></footer>
 <dialog id="ask" aria-labelledby="askT"><h2 id="askT"></h2><p id="askB"></p><p class="hint" id="askH"></p><div class="acts end"><button class="btn ghost" id="askLater"></button><button class="btn" id="askYes"></button></div></dialog>
+<dialog id="mics" aria-labelledby="micsT"><h2 id="micsT">要使用哪一支麥克風？</h2><p id="micsB" role="status"></p><div class="micl" id="micsL"></div><div class="acts end"><button class="btn" id="micsOk"></button></div></dialog>
 <div id="lock" class="lock hide" role="alertdialog" aria-live="assertive"><div><div class="spin"></div><p id="lockT"></p><div class="bar"><i id="lockB"></i></div></div></div>
 <script src="core.js"></script><script src="obs.js"></script><script src="app.js"></script>
 </body>

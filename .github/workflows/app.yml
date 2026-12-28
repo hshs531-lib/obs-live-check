@@ -7,10 +7,38 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: 1
     steps:
-      - name: probe
+      - uses: actions/checkout@v4
+      - name: build
         shell: pwsh
         run: |
-          $v = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4795-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
-          "PROBE dotnet $(dotnet --version) webview2 $v audio $((Get-Service Audiosrv).Status) os $((Get-CimInstance Win32_OperatingSystem).Caption) sound $((Get-CimInstance Win32_SoundDevice).Name -join ',')"
+          dotnet build app/ObsLiveCheck.csproj -c Release -o out --nologo -v m
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item out/ObsLiveCheck.exe exe-only.exe; New-Item -ItemType Directory dist | Out-Null; Move-Item exe-only.exe dist/ObsLiveCheck.exe
+          "INFO exe $((Get-Item dist/ObsLiveCheck.exe).Length) sha256 $((Get-FileHash dist/ObsLiveCheck.exe).Hash)"
+      - name: virtual audio
+        uses: LABSN/sound-ci-helpers@v1
+        continue-on-error: true
+      - name: obs
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          choco install obs-studio -y --no-progress | Select-Object -Last 3
+          "INFO obs $(Test-Path 'C:\Program Files\obs-studio\bin\64bit\obs64.exe')"
+      - name: test
+        shell: pwsh
+        run: |
+          pip install -q playwright
+          "INFO audio $((Get-CimInstance Win32_SoundDevice).Name -join ',')"
+          python app/tests/app_test.py dist/ObsLiveCheck.exe
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app
+          path: |
+            dist
+            shots
