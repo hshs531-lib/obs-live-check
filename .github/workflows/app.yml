@@ -37,6 +37,18 @@ jobs:
           "INFO audio $((Get-CimInstance Win32_SoundDevice).Name -join ',')"
           python app/tests/app_test.py dist/ObsLiveCheck.exe
           exit $LASTEXITCODE
+      - name: store package
+        if: always()
+        shell: pwsh
+        run: |
+          app/store/pack.ps1 out dist/ObsLiveCheck.msix
+          $kit = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1).FullName
+          $c = New-SelfSignedCertificate -Type Custom -Subject 'CN=ObsLiveCheckTest' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          Export-Certificate $c -FilePath t.cer | Out-Null; Import-Certificate t.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Copy-Item dist/ObsLiveCheck.msix test.msix; & $kit sign /fd SHA256 /sha1 $c.Thumbprint test.msix | Select-Object -Last 1
+          Add-AppxPackage test.msix; $pkg = Get-AppxPackage ObsLiveCheck.Test; "INFO package $($pkg.PackageFullName)"
+          python app/tests/store_test.py "$($pkg.PackageFamilyName)!App"; $r = $LASTEXITCODE
+          Remove-Item cert:\CurrentUser\My\$($c.Thumbprint); exit $r
       - uses: actions/upload-artifact@v4
         if: always()
         with:

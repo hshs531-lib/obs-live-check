@@ -72,8 +72,12 @@ namespace LiveCheck {
     }
     async Task Init() {
       try {
-        string lib = Path.Combine(AudioService.Dir, "lib"), dll = Path.Combine(lib, "WebView2Loader.dll"); Directory.CreateDirectory(lib); var b = Program.Bytes("lib/WebView2Loader.dll");
-        if (!File.Exists(dll) || !File.ReadAllBytes(dll).SequenceEqual(b)) File.WriteAllBytes(dll, b);
+        /* Store 版的元件就在程式旁邊；單一執行檔版才需要先取出 */
+        string lib = AppDomain.CurrentDomain.BaseDirectory;
+        if (!File.Exists(Path.Combine(lib, "WebView2Loader.dll"))) {
+          lib = Path.Combine(AudioService.Dir, "lib"); string dll = Path.Combine(lib, "WebView2Loader.dll"); Directory.CreateDirectory(lib); var b = Program.Bytes("lib/WebView2Loader.dll");
+          if (!File.Exists(dll) || !File.ReadAllBytes(dll).SequenceEqual(b)) File.WriteAllBytes(dll, b);
+        }
         Microsoft.Web.WebView2.Core.CoreWebView2Environment.SetLoaderDllFolderPath(lib);
         var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, Path.Combine(AudioService.Dir, "web"));
         await web.EnsureCoreWebView2Async(env);
