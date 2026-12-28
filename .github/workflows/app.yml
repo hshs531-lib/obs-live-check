@@ -32,6 +32,7 @@ jobs:
         shell: pwsh
         run: |
           pip install -q playwright
+          foreach ($r in 'HKLM','HKCU') { New-Item -Force "${r}:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" | New-ItemProperty -Name 'ObsLiveCheck.exe' -Value '--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required' -Force | Out-Null }
           "INFO webview2 $((Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -ErrorAction SilentlyContinue).Name -join ',')"
           "INFO audio $((Get-CimInstance Win32_SoundDevice).Name -join ',')"
           python app/tests/app_test.py dist/ObsLiveCheck.exe
