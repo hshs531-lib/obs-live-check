@@ -16,6 +16,15 @@ def until(f, t=30):
         except Exception: pass
         time.sleep(.3)
     return None
+def windows():
+    import ctypes; u = ctypes.windll.user32; out = []
+    def text(h): b = ctypes.create_unicode_buffer(500); u.GetWindowTextW(h, b, 500); return b.value
+    P = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def top(h, _):
+        if u.IsWindowVisible(h) and text(h):
+            kids = []; u.EnumChildWindows(h, P(lambda c, _: kids.append(text(c)) or True), 0); out.append(text(h) + ' :: ' + ' | '.join(k for k in kids if k)[:300])
+        return True
+    u.EnumWindows(P(top), 0); return out
 CAM = r'''(()=>{const md=navigator.mediaDevices,g0=md.getUserMedia.bind(md),e0=md.enumerateDevices.bind(md);
 md.enumerateDevices=async()=>[{kind:'videoinput',deviceId:'a',label:'Integrated Camera (04f2:b6d9)'},...(await e0()).filter(d=>d.kind!=='videoinput')];
 md.getUserMedia=async c=>{if(!c.video)return g0(c);const v=document.createElement('canvas');v.width=640;v.height=360;const g=v.getContext('2d');let n=0;setInterval(()=>{n++;g.fillStyle='#3c5a3c';g.fillRect(0,0,640,360);g.fillStyle='#eee';g.fillRect(n%600,200,60,60);g.fillRect(50,40,300,90)},50);const s=v.captureStream(20),k=s.getVideoTracks()[0];k.getSettings=()=>({width:1280,height:720,deviceId:'a'});return s}})()'''
@@ -23,7 +32,7 @@ def launch():
     env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required'); return subprocess.Popen([EXE], env=env)
 with sync_playwright() as pw:
     proc = launch(); b = until(lambda: pw.chromium.connect_over_cdp('http://127.0.0.1:9333'), 60); ok(b, '應用程式開啟，畫面元件可用')
-    if not b: subprocess.run(['taskkill', '/F', '/IM', 'ObsLiveCheck.exe']); sys.exit(1)
+    if not b: print('INFO 視窗', windows(), '程式仍在', proc.poll()); subprocess.run(['taskkill', '/F', '/IM', 'ObsLiveCheck.exe']); sys.exit(1)
     try:
         p = until(lambda: b.contexts[0].pages[0]); T = lambda i: p.inner_text('#' + i); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
         ok(until(lambda: p.title() == '直播前檢查台'), '載入內建介面', p.url); ok(p.inner_text('#ver').startswith('2026'), '版本號', p.inner_text('#ver'))

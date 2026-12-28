@@ -66,11 +66,11 @@ namespace LiveCheck {
         string k = e.PermissionKind.ToString(); bool ok = e.Uri.StartsWith(Origin) && (k == "Camera" || k == "Microphone" || k == "LocalNetworkAccess" || k == "LocalNetwork" || k == "LoopbackNetwork" || k == "UnknownPermission");
         e.State = ok ? Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Allow : Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
       };
-      c.WebMessageReceived += async (o, e) => { if (e.Source.StartsWith(Origin)) await Handle(e.WebMessageAsJson); };
+      c.WebMessageReceived += async (o, e) => { if (e.Source.StartsWith(Origin)) await OnMessage(e.WebMessageAsJson); };
       c.ProcessFailed += (o, e) => { if (e.ProcessFailedKind == Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedKind.BrowserProcessExited) { MessageBox.Show("畫面元件異常結束，請重新開啟程式。", Text); Close(); } };
       c.Navigate(Origin);
     }
-    async Task Handle(string json) {
+    async Task OnMessage(string json) {
       var js = new JavaScriptSerializer(); var m = js.Deserialize<Dictionary<string, object>>(json); object id = m["id"]; string arg = m.ContainsKey("arg") ? m["arg"] as string : null; object r = null; string err = null;
       try {
         switch (m["cmd"] as string) {
