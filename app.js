@@ -1,7 +1,13 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v3
+ * 版本：20261228_v4
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v4（2026-12-28）
+ *   ・新增免安裝的 Windows 應用程式，開啟後自動調整音量
+ *   ・多支麥克風時倒數 5 秒，沒有動作用預設，改選則設為預設
+ *   ・應用程式自動開啟 OBS、啟用連線功能並登入，不必輸入密碼
+ *   ・OBS 麥克風跟著 Windows 預設；測試後預設改變時要求重測
+ *   ・麥克風被停用、沒有安裝 OBS 或 Zoom 時直接說明
  * 20261228_v3（2026-12-28）
  *   ・麥克風預設 100%，並設為 Windows 預設麥克風；系統與程式維持 80%
  *   ・只用一個鏡頭開 Zoom 或 Teams 時不需要 OBS，第一次照圖設定，之後不再顯示
@@ -22,7 +28,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261228_v3';
+  const VERSION = '20261228_v4';
   const C = Core, $ = id => document.getElementById(id), STORE = 'obs-live-check';
   const LABEL = { green: '通過', yellow: '注意', red: '未通過', idle: '未檢查' };
   const USES = { yt: 'YouTube 直播', rec: '錄影', zoom: 'Zoom', teams: 'Teams' };

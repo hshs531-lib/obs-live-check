@@ -1,7 +1,7 @@
 name: windows-app
 on:
   push:
-    branches: [app-v4]
+    branches: ['app-*']
 permissions:
   contents: read
 jobs:
@@ -44,3 +44,21 @@ jobs:
           path: |
             dist
             shots
+  release:
+    needs: build
+    if: contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n "s/.*const VERSION = '\([^']*\)'.*/\1/p" app.js | head -1)
+          (cd dist && sha256sum ObsLiveCheck.exe > ObsLiveCheck.exe.sha256.txt && cat *.txt)
+          gh release create "$V" dist/ObsLiveCheck.exe dist/ObsLiveCheck.exe.sha256.txt --target "$GITHUB_SHA" --title "直播前檢查台 $V" --notes-file app/RELEASE.md --latest

@@ -35,10 +35,11 @@ def ps(code): return subprocess.run(['powershell', '-NoProfile', '-ExecutionPoli
 SET = "$A::Read($A::DefaultMic(0)) | Where-Object { $_.Kind -ne 'app' } | ForEach-Object { [void]$A::Set($_.Kind, $_.Id, 0.37, $true) }; "
 GET = "($A::Read($A::DefaultMic(0)) | Where-Object { $_.Kind -ne 'app' } | ForEach-Object { '{0}={1:N2}/{2}' -f $_.Kind, $_.Volume, $_.Muted }) -join ' '"
 if ps('$A::DefaultMic(0)'):
-    # 網頁版的音量小工具，用 Windows 內建的 PowerShell 5.1 執行
+    import zipfile; zipfile.ZipFile('tools/live-check-prep.zip').extractall('prep'); TOOL = 'prep/環境準備/prep.ps1'
+    # 網頁版的音量小工具（實際下載的 ZIP），用 Windows 內建的 PowerShell 5.1 執行
     ok(ps(SET + GET) == 'sys=0.37/True mic=0.37/True', '測試前先調成 37% 並靜音')
-    r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/prep.ps1', '-Url', 'about:blank'], capture_output=True); v = ps(GET); ok(v == 'sys=0.80/False mic=1.00/False', '音量小工具：系統 80%、麥克風 100%、解除靜音', v); print('INFO 小工具', r.returncode, r.stderr[-300:])
-    subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/prep.ps1', '-Restore'], capture_output=True); v = ps(GET); ok(v == 'sys=0.37/True mic=0.37/True', '音量小工具：還原音量與靜音', v)
+    r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', TOOL, '-Url', 'about:blank'], capture_output=True); v = ps(GET); ok(v == 'sys=0.80/False mic=1.00/False', '音量小工具：系統 80%、麥克風 100%、解除靜音', v); print('INFO 小工具', r.returncode, r.stderr[-300:])
+    subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', TOOL, '-Restore'], capture_output=True); v = ps(GET); ok(v == 'sys=0.37/True mic=0.37/True', '音量小工具：還原音量與靜音', v)
 with sync_playwright() as pw:
     def attach():
         b = pw.chromium.connect_over_cdp('http://127.0.0.1:9333')
