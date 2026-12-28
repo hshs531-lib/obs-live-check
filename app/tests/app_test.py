@@ -32,6 +32,13 @@ def launch():
     env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required'); return subprocess.Popen([EXE], env=env)
 with sync_playwright() as pw:
     proc = launch(); b = until(lambda: pw.chromium.connect_over_cdp('http://127.0.0.1:9333'), 60); ok(b, '應用程式開啟，畫面元件可用')
+    if not b:
+        import urllib.request
+        try: print('INFO 除錯埠', urllib.request.urlopen('http://127.0.0.1:9333/json/version', timeout=5).read()[:300])
+        except Exception as e: print('INFO 除錯埠', e)
+        try: pw.chromium.connect_over_cdp('http://127.0.0.1:9333')
+        except Exception as e: print('INFO 連線', str(e)[:600].replace(chr(10), ' / '))
+        print('INFO 參數', subprocess.run(['powershell', '-Command', "(Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\").CommandLine | Select-Object -First 1"], capture_output=True, text=True).stdout[:900])
     if not b: print('INFO 視窗', windows(), '程式仍在', proc.poll()); subprocess.run(['taskkill', '/F', '/IM', 'ObsLiveCheck.exe']); sys.exit(1)
     try:
         p = until(lambda: b.contexts[0].pages[0]); T = lambda i: p.inner_text('#' + i); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
