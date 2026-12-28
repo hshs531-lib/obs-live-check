@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!--
+  版本紀錄 直播前檢查台 
+  版本：20261228_v1
+  
+  ── 近 5 版更新概要 ──
+  20261228_v1（2026-12-28）
+    ・四路畫面與麥克風獨立測試，紅黃綠燈總檢查
+    ・環境準備小工具：系統、麥克風、各程式音量 80% 並解除靜音，可還原
+    ・一鍵匯入 OBS：單機全畫面、筆電＋講者、四分割，原有設定不變
+    ・換 USB 孔後重新對應裝置，場景與版面不變
+    ・下載可匯入 OBS 的設定檔，不含串流金鑰
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>直播前檢查台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235F7360'/%3E%3Cpath d='M9 16l5 5 9-10' stroke='%23fff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div><h1>直播前檢查台</h1><p>先測好鏡頭與麥克風，再把設定交給 OBS。</p></div>
+  <div class="seg" id="fs" role="group" aria-label="字級"><button data-v="s">小</button><button data-v="m">標準</button><button data-v="l">大</button></div>
+</div></header>
+<nav class="steps" aria-label="檢查步驟"><div class="wrap"><ol id="steps"></ol></div></nav>
+<main class="wrap">
+  <noscript><p class="note red">這個網頁需要開啟 JavaScript 才能使用。</p></noscript>
+  <section id="p1" class="panel">
+    <div class="card quick"><div><h2>換了 USB 孔，或每次開播前</h2><p>已經匯入過的電腦，可以直接檢查 OBS 的來源並重新對應，不必重做設定。</p></div><button class="btn ghost" id="goRemap">檢查並重新對應裝置</button></div>
+    <div class="card"><h2>準備測試環境</h2>
+      <p>請先<b>關閉 OBS、相機程式和其他會用到鏡頭的程式</b>，並開好 Zoom 或 Teams（先不要加入會議）。</p>
+      <div id="prepBox"></div>
+      <div class="two">
+        <div class="sub"><h3>用小工具自動調整</h3>
+          <ol><li>下載後，在檔案上按右鍵選「解壓縮全部」。</li><li>執行「環境準備.bat」。它會把系統、麥克風和已開啟程式的音量調成 80%，並解除靜音。</li><li>完成後會自動回到這個網頁。</li></ol>
+          <a class="btn" href="tools/live-check-prep.zip" download>下載環境準備小工具</a>
+          <p class="hint">原本的音量會記在這台電腦，結束後執行「還原音量.bat」即可恢復。</p></div>
+        <div class="sub"><h3>小工具被擋下時，手動調整</h3>
+          <ol><li>系統音量和麥克風輸入音量調到 80，確認沒有靜音。</li><li>在音量混合程式把 Zoom、Teams 調到 80。</li><li>確認麥克風權限已開啟。</li></ol>
+          <div class="acts"><a class="btn ghost sm" href="ms-settings:sound">聲音設定</a><a class="btn ghost sm" href="ms-settings:apps-volume">音量混合程式</a><a class="btn ghost sm" href="ms-settings:privacy-microphone">麥克風權限</a></div>
+          <label class="chk"><input type="checkbox" id="manual"><span>我已手動調整並確認沒有靜音</span></label></div>
+      </div>
+      <h3>這次的用途</h3><div class="chips" id="uses"></div>
+      <div class="acts end"><button class="btn" data-go="2">下一步：檢查畫面</button></div>
+    </div>
+  </section>
+
+  <section id="p2" class="panel hide"><div class="card">
+    <h2>檢查四路畫面</h2>
+    <p>逐一確認每格是正確的來源。畫面對調時，直接在選單改選。</p>
+    <div class="acts"><button class="btn" id="openCams">開啟四路畫面</button><button class="btn ghost" id="stopCams" disabled>關閉鏡頭</button></div>
+    <p class="msg" id="camMsg" role="status"></p>
+    <div class="grid" id="cams"></div>
+    <div class="acts end"><button class="btn ghost" data-go="1">上一步</button><button class="btn" data-go="3">下一步：檢查聲音</button></div>
+  </div></section>
+
+  <section id="p3" class="panel hide"><div class="card">
+    <h2>檢查麥克風</h2>
+    <p>直播的聲音一律使用這支麥克風。每次都要重新測試，不沿用上次的結果。</p>
+    <div class="two">
+      <div><div class="acts"><button class="btn" id="openMic">開啟麥克風</button></div>
+        <label class="f">麥克風<select id="micSel" disabled><option>尚未開啟</option></select></label>
+        <div class="meter" role="meter" aria-label="麥克風音量" aria-valuemin="-60" aria-valuemax="0" id="meter"><i></i><b style="left:41.7%"></b></div>
+        <p class="hint">線的右側是合適的音量。</p></div>
+      <div class="sub"><h3>說話測試</h3><p>按下按鈕後，用平常的音量說五秒鐘的話。</p><button class="btn" id="talk" disabled>開始五秒測試</button><p class="note" id="micRes" role="status">尚未測試</p></div>
+    </div>
+    <details><summary>測不到聲音時，依序檢查</summary><ol><li>麥克風本體或線控的靜音鍵。</li><li>Windows 的<a href="ms-settings:sound">聲音設定</a>：輸入裝置是否選對、是否靜音。</li><li>Windows 的<a href="ms-settings:privacy-microphone">麥克風權限</a>：是否允許桌面應用程式使用。</li><li>瀏覽器網址列左側的網站設定：麥克風是否允許。</li></ol></details>
+    <div class="acts end"><button class="btn ghost" data-go="2">上一步</button><button class="btn" data-go="4">下一步：總檢查</button></div>
+  </div></section>
+
+  <section id="p4" class="panel hide"><div class="card">
+    <h2>總檢查</h2><ul class="lights" id="lights"></ul><p class="msg" id="gate" role="status"></p>
+    <div class="acts end"><button class="btn ghost" data-go="3">上一步</button><button class="btn" id="release">放開鏡頭，前往匯入</button></div>
+  </div></section>
+
+  <section id="p5" class="panel hide"><div class="card">
+    <h2 id="t5">匯入 OBS</h2>
+    <div class="two">
+      <div><h3>1. 開啟 OBS 的連線功能</h3><ol><li>現在開啟 OBS。</li><li>選「工具」→「WebSocket 伺服器設定」，勾選「啟用 WebSocket 伺服器」。</li><li>按「顯示連線資訊」，複製密碼貼到這裡。</li></ol><p class="hint">瀏覽器詢問是否允許連到這台裝置上的程式時，請選「允許」。密碼不會儲存。</p></div>
+      <form id="conn" autocomplete="off"><h3>2. 連線</h3>
+        <label class="f">伺服器密碼<input type="password" id="pw" autocomplete="off" autocapitalize="none"></label>
+        <label class="f">連接埠<input type="text" inputmode="numeric" id="port" value="4455" maxlength="5"></label>
+        <button class="btn">連線到 OBS</button><p class="msg" id="connMsg" role="status"></p></form>
+    </div>
+    <div id="opts" class="hide"><h3>3. 選擇設定並匯入</h3>
+      <div class="row">
+        <label class="f">畫質<select id="res"><option value="1920x1080">1080p，每秒 30 格</option><option value="1280x720">720p，每秒 30 格</option></select></label>
+        <label class="f">「筆電＋講者」的講者<select id="pipCam"><option value="cam1">攝影機 1</option><option value="cam2">攝影機 2</option><option value="cam3">攝影機 3</option></select></label>
+        <label class="f">講者小畫面位置<select id="pipPos"><option value="br">右下</option><option value="tr">右上</option><option value="bl">左下</option><option value="tl">左上</option></select></label>
+        <label class="f">OBS 內的麥克風音量<select id="micVol"><option value="0.5">50%（約 −6 dB）</option><option value="1">維持原音量（0 dB）</option></select></label>
+      </div>
+      <p class="hint">會建立新的「直播檢查台」場景集合與設定檔，原有設定不變。</p>
+      <p class="note yellow hide" id="exists">這台 OBS 已有「直播檢查台」。只是換 USB 孔時，請用「重新對應」；按「一鍵匯入」會另外建立一份。</p>
+      <div class="acts"><button class="btn" id="doImport">一鍵匯入 OBS</button><button class="btn ghost" id="doRemap">重新對應現有設定</button></div>
+    </div>
+    <div class="acts end"><button class="btn ghost" id="back5">回到檢查</button></div>
+  </div></section>
+
+  <section id="p6" class="panel hide"><div class="card">
+    <h2>核對 OBS 的畫面與聲音</h2>
+    <p>左邊是上次確認的畫面，右邊是 OBS 現在抓到的。標示「請確認」的要由你看過才算完成；選錯時改選裝置，會自動對調。</p>
+    <p class="msg" id="mapMsg" role="status"></p>
+    <div class="grid" id="maps"></div>
+    <div class="two">
+      <div class="sub"><h3>OBS 收到的聲音</h3><label class="f">麥克風<select id="obsMic"></select></label><div class="meter" id="obsMeter" role="meter" aria-label="OBS 麥克風音量" aria-valuemin="-60" aria-valuemax="0"><i></i><b style="left:41.7%"></b></div><p class="note" id="obsMicRes" role="status">請對麥克風說話</p></div>
+      <div class="sub"><h3>試切場景</h3><p>按下後，OBS 會切到該場景。</p><div class="acts" id="scenes"></div></div>
+    </div>
+    <h3>開播前檢查</h3><ul class="lights" id="final"></ul>
+    <div class="acts"><button class="btn" id="save" disabled>下載設定檔</button><button class="btn ghost" id="rescan">重新偵測裝置</button></div>
+    <p class="hint">設定檔含這台電腦的裝置識別碼，只適用於同一台電腦；不含串流金鑰和密碼。</p>
+    <div id="guide"></div>
+  </div></section>
+</main>
+<footer class="wrap"><p>影像與聲音只在這台電腦處理，不會上傳。確認過的縮圖存在這個瀏覽器。<button class="link" id="clear">清除縮圖與紀錄</button></p><p>版本 <span id="ver"></span></p></footer>
+<div id="lock" class="lock hide" role="alertdialog" aria-live="assertive"><div><div class="spin"></div><p id="lockT"></p><div class="bar"><i id="lockB"></i></div></div></div>
+<script src="core.js"></script><script src="obs.js"></script><script src="app.js"></script>
+</body>
+</html>
