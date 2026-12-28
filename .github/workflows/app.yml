@@ -48,6 +48,7 @@ jobs:
           Copy-Item dist/ObsLiveCheck.msix test.msix; & $kit sign /fd SHA256 /sha1 $c.Thumbprint test.msix | Select-Object -Last 1
           Add-AppxPackage test.msix; $pkg = Get-AppxPackage ObsLiveCheck.Test; "INFO package $($pkg.PackageFullName)"
           python app/tests/store_test.py "$($pkg.PackageFamilyName)!App"; $r = $LASTEXITCODE
+          Remove-AppxPackage $pkg.PackageFullName
           Remove-Item cert:\CurrentUser\My\$($c.Thumbprint); exit $r
       - uses: actions/upload-artifact@v4
         if: always()

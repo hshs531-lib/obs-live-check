@@ -1,7 +1,11 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v4
+ * 版本：20261228_v5
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v5（2026-12-28）
+ *   ・新增 Microsoft Store 用的安裝套件，已在 Windows 實際安裝測試
+ *   ・改寫 Windows 封鎖程式時的處理方式，優先引導手動調整
+ *   ・新增隱私權說明頁
  * 20261228_v4（2026-12-28）
  *   ・新增免安裝的 Windows 應用程式，開啟後自動調整音量
  *   ・多支麥克風時倒數 5 秒，沒有動作用預設，改選則設為預設
@@ -28,7 +32,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261228_v4';
+  const VERSION = '20261228_v5';
   const C = Core, $ = id => document.getElementById(id), STORE = 'obs-live-check';
   const LABEL = { green: '通過', yellow: '注意', red: '未通過', idle: '未檢查' };
   const USES = { yt: 'YouTube 直播', rec: '錄影', zoom: 'Zoom', teams: 'Teams' };

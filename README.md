@@ -11,3 +11,4 @@ Windows 應用程式：https://github.com/hshs531-lib/obs-live-check/releases/la
 - `tools/prep.ps1` 是環境準備小工具的原始碼，`tools/live-check-prep.zip` 是打包後的下載檔。
 - `app/` 是 Windows 應用程式的原始碼（.NET Framework 4.8 與 WebView2），由 GitHub Actions 建置並在 Windows 上測試。
 - 應用程式會讀取本機 OBS 的連線密碼，只用來連到同一台電腦的 OBS，不儲存、不上傳。
+- `app/store/` 是 Microsoft Store 安裝套件的設定；`privacy.html` 是隱私權說明。

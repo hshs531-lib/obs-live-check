@@ -1,9 +1,13 @@
 <!DOCTYPE html>
 <!--
   版本紀錄 直播前檢查台 
-  版本：20261228_v4
+  版本：20261228_v5
   
   ── 近 5 版更新概要 ──
+  20261228_v5（2026-12-28）
+    ・新增 Microsoft Store 用的安裝套件，已在 Windows 實際安裝測試
+    ・改寫 Windows 封鎖程式時的處理方式，優先引導手動調整
+    ・新增隱私權說明頁
   20261228_v4（2026-12-28）
     ・新增免安裝的 Windows 應用程式，開啟後自動調整音量
     ・多支麥克風時倒數 5 秒，沒有動作用預設，改選則設為預設
@@ -52,17 +56,16 @@
       <p>請先<b>關閉 OBS、相機程式和其他會用到鏡頭的程式</b>，並開好 Zoom 或 Teams（先不要加入會議）。</p>
       <div id="n1"></div><div id="prepBox"></div>
       <div class="acts hide" id="appPrep"><button class="btn" id="reprep">重新調整</button><button class="btn ghost" id="changeMic">更換麥克風</button><button class="btn ghost" id="restore">還原原本的音量</button></div>
-      <div class="note web-only">Windows 電腦可以改用應用程式，音量、麥克風和 OBS 連線都會自動處理。<a href="https://github.com/hshs531-lib/obs-live-check/releases/latest" target="_blank" rel="noopener noreferrer">下載 Windows 應用程式</a></div>
       <div class="two web-only">
-        <div class="sub"><h3>用小工具自動調整</h3>
-          <ol><li>下載後，在檔案上按右鍵選「解壓縮全部」。</li><li>執行「環境準備.bat」。它會把系統與程式音量調成 80%、麥克風調成 100%，解除靜音，並把麥克風設為 Windows 預設。</li><li>完成後會自動回到這個網頁。</li></ol>
-          <a class="btn" href="tools/live-check-prep.zip" download>下載環境準備小工具</a>
-          <p class="hint">原本的音量會記在這台電腦，結束後執行「還原音量.bat」即可恢復。</p></div>
-        <div class="sub"><h3>小工具被擋下時，手動調整</h3>
+        <div class="sub"><h3>手動調整（每台電腦都能用）</h3>
           <ol><li>系統音量調到 80，麥克風輸入音量調到 100，確認沒有靜音。</li><li>在音量混合程式把 Zoom、Teams 調到 80。</li><li>確認麥克風權限已開啟。</li></ol>
-          <div class="acts"><a class="btn ghost sm" href="ms-settings:sound">聲音設定</a><a class="btn ghost sm" href="ms-settings:apps-volume">音量混合程式</a><a class="btn ghost sm" href="ms-settings:privacy-microphone">麥克風權限</a></div>
+          <div class="acts"><a class="btn sm" href="ms-settings:sound">聲音設定</a><a class="btn ghost sm" href="ms-settings:apps-volume">音量混合程式</a><a class="btn ghost sm" href="ms-settings:privacy-microphone">麥克風權限</a></div>
           <label class="chk"><input type="checkbox" id="manual"><span>我已手動調整並確認沒有靜音</span></label></div>
+        <div class="sub"><h3>自動調整（部分電腦會被 Windows 封鎖）</h3>
+          <p><b>應用程式</b>：音量、麥克風和 OBS 連線都會自動處理。</p><div class="acts"><a class="btn ghost sm" href="https://github.com/hshs531-lib/obs-live-check/releases/latest" target="_blank" rel="noopener noreferrer">下載 Windows 應用程式</a></div>
+          <p><b>小工具</b>：只調整音量與預設麥克風。解壓縮後執行「環境準備.bat」，完成後會回到這個網頁；結束後執行「還原音量.bat」恢復。</p><div class="acts"><a class="btn ghost sm" href="tools/live-check-prep.zip" download>下載環境準備小工具</a></div></div>
       </div>
+      <details class="web-only"><summary>Windows 顯示已封鎖時怎麼辦</summary><ul><li><b>「智慧型應用程式控制」封鎖</b>：沒有數位簽章的程式會被擋下，也沒有「仍要執行」可按。請改用左側的手動調整，其他步驟都能照常使用。</li><li><b>「已保護您的電腦」</b>：確認檔案是從本專案下載的，再按「其他資訊」→「仍要執行」。</li><li><b>單位管理的電腦</b>：可能由管理員限制，請改用手動調整。</li></ul><p>不建議為了本程式關閉 Windows 的保護功能。</p></details>
       <h3>這次的用途</h3><div class="chips" id="uses"></div>
       <div class="acts end"><button class="btn" data-go="2">下一步：檢查畫面</button></div>
     </div>
@@ -146,7 +149,7 @@
     <div class="acts end"><button class="btn ghost" id="back7">回到檢查</button></div>
   </div></section>
 </main>
-<footer class="wrap"><p>影像與聲音只在這台電腦處理，不會上傳。確認過的縮圖存在這個瀏覽器。<button class="link" id="clear">清除縮圖與紀錄</button></p><p>版本 <span id="ver"></span></p></footer>
+<footer class="wrap"><p>影像與聲音只在這台電腦處理，不會上傳。確認過的縮圖存在這個瀏覽器。<button class="link" id="clear">清除縮圖與紀錄</button><a class="web-only" href="privacy.html">隱私權說明</a></p><p>版本 <span id="ver"></span></p></footer>
 <dialog id="ask" aria-labelledby="askT"><h2 id="askT"></h2><p id="askB"></p><p class="hint" id="askH"></p><div class="acts end"><button class="btn ghost" id="askLater"></button><button class="btn" id="askYes"></button></div></dialog>
 <dialog id="mics" aria-labelledby="micsT"><h2 id="micsT">要使用哪一支麥克風？</h2><p id="micsB" role="status"></p><div class="micl" id="micsL"></div><div class="acts end"><button class="btn" id="micsOk"></button></div></dialog>
 <div id="lock" class="lock hide" role="alertdialog" aria-live="assertive"><div><div class="spin"></div><p id="lockT"></p><div class="bar"><i id="lockB"></i></div></div></div>
