@@ -1,0 +1,16 @@
+name: windows-app
+on:
+  push:
+    branches: [app-v4]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: probe
+        shell: pwsh
+        run: |
+          $v = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4795-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+          "PROBE dotnet $(dotnet --version) webview2 $v audio $((Get-Service Audiosrv).Status) os $((Get-CimInstance Win32_OperatingSystem).Caption) sound $((Get-CimInstance Win32_SoundDevice).Name -join ',')"
