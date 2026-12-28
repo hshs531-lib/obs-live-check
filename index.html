@@ -1,9 +1,15 @@
 <!DOCTYPE html>
 <!--
   版本紀錄 直播前檢查台 
-  版本：20261228_v2
+  版本：20261228_v3
   
   ── 近 5 版更新概要 ──
+  20261228_v3（2026-12-28）
+    ・麥克風預設 100%，並設為 Windows 預設麥克風；系統與程式維持 80%
+    ・只用一個鏡頭開 Zoom 或 Teams 時不需要 OBS，第一次照圖設定，之後不再顯示
+    ・錄影、試錄 10 秒、YouTube 串流按鈕，開播前要再確認
+    ・OBS 連線步驟補上套用，15 秒未偵測到時列出排除方法
+    ・修正重新開啟鏡頭後沿用舊判讀結果
   20261228_v2（2026-12-28）
     ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
     ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
@@ -41,11 +47,11 @@
       <div id="prepBox"></div>
       <div class="two">
         <div class="sub"><h3>用小工具自動調整</h3>
-          <ol><li>下載後，在檔案上按右鍵選「解壓縮全部」。</li><li>執行「環境準備.bat」。它會把系統、麥克風和已開啟程式的音量調成 80%，並解除靜音。</li><li>完成後會自動回到這個網頁。</li></ol>
+          <ol><li>下載後，在檔案上按右鍵選「解壓縮全部」。</li><li>執行「環境準備.bat」。它會把系統與程式音量調成 80%、麥克風調成 100%，解除靜音，並把麥克風設為 Windows 預設。</li><li>完成後會自動回到這個網頁。</li></ol>
           <a class="btn" href="tools/live-check-prep.zip" download>下載環境準備小工具</a>
           <p class="hint">原本的音量會記在這台電腦，結束後執行「還原音量.bat」即可恢復。</p></div>
         <div class="sub"><h3>小工具被擋下時，手動調整</h3>
-          <ol><li>系統音量和麥克風輸入音量調到 80，確認沒有靜音。</li><li>在音量混合程式把 Zoom、Teams 調到 80。</li><li>確認麥克風權限已開啟。</li></ol>
+          <ol><li>系統音量調到 80，麥克風輸入音量調到 100，確認沒有靜音。</li><li>在音量混合程式把 Zoom、Teams 調到 80。</li><li>確認麥克風權限已開啟。</li></ol>
           <div class="acts"><a class="btn ghost sm" href="ms-settings:sound">聲音設定</a><a class="btn ghost sm" href="ms-settings:apps-volume">音量混合程式</a><a class="btn ghost sm" href="ms-settings:privacy-microphone">麥克風權限</a></div>
           <label class="chk"><input type="checkbox" id="manual"><span>我已手動調整並確認沒有靜音</span></label></div>
       </div>
@@ -88,7 +94,7 @@
     <h2 id="t5">匯入 OBS</h2>
     <div id="n5"></div>
     <div class="two">
-      <div><h3>1. 開啟 OBS 的連線功能</h3><ol><li>現在開啟 OBS。</li><li>選「工具」→「WebSocket 伺服器設定」，勾選「啟用 WebSocket 伺服器」。</li><li>按「顯示連線資訊」，複製密碼貼到這裡。</li></ol><p class="hint">瀏覽器詢問是否允許連到這台裝置上的程式時，請選「允許」。密碼不會儲存。</p></div>
+      <div><h3>1. 開啟 OBS 的連線功能</h3><ol><li>現在開啟 OBS。</li><li>選「工具」→「WebSocket 伺服器設定」，勾選「啟用 WebSocket 伺服器」。</li><li><b>按右下角的「套用」</b>，連線功能才會啟動。</li><li>按「顯示連線資訊」，在「伺服器密碼」旁按「複製」，貼到這裡。</li></ol><p class="hint">瀏覽器詢問是否允許連到這台裝置上的程式時，請選「允許」。密碼不會儲存。截圖求助時，請遮住密碼和 QR 碼。</p></div>
       <form id="conn" autocomplete="off"><h3>2. 連線</h3>
         <label class="f">伺服器密碼<input type="password" id="pw" autocomplete="off" autocapitalize="none"></label>
         <label class="f">連接埠<input type="text" inputmode="numeric" id="port" value="4455" maxlength="5"></label>
@@ -99,7 +105,7 @@
         <label class="f">畫質<select id="res"><option value="1920x1080">1080p，每秒 30 格</option><option value="1280x720">720p，每秒 30 格</option></select></label>
         <label class="f">「筆電＋講者」的講者<select id="pipCam"><option value="cam1">攝影機 1</option><option value="cam2">攝影機 2</option><option value="cam3">攝影機 3</option></select></label>
         <label class="f">講者小畫面位置<select id="pipPos"><option value="br">右下</option><option value="tr">右上</option><option value="bl">左下</option><option value="tl">左上</option></select></label>
-        <label class="f">OBS 內的麥克風音量<select id="micVol"><option value="0.5">50%（約 −6 dB）</option><option value="1">維持原音量（0 dB）</option></select></label>
+        <label class="f">OBS 內的麥克風音量<select id="micVol"><option value="1">100%（0 dB）</option><option value="0.5">50%（約 −6 dB）</option></select></label>
       </div>
       <p class="hint">會建立新的「直播檢查台」場景集合與設定檔，原有設定不變。</p>
       <p class="note yellow hide" id="exists">這台 OBS 已有「直播檢查台」。只是換 USB 孔時，請用「重新對應」；按「一鍵匯入」會另外建立一份。</p>
@@ -118,13 +124,21 @@
       <div class="sub"><h3>試切場景</h3><p>按下後，OBS 會切到該場景。</p><div class="acts" id="scenes"></div></div>
     </div>
     <h3>開播前檢查</h3><ul class="lights" id="final"></ul>
+    <h3>啟動</h3><p class="msg" id="runMsg" role="status"></p><div class="apps" id="launch"></div>
+    <h3>備份</h3>
     <div class="acts"><button class="btn" id="save" disabled>下載設定檔</button><button class="btn ghost" id="rescan">重新偵測裝置</button></div>
     <p class="hint">設定檔含這台電腦的裝置識別碼，只適用於同一台電腦；不含串流金鑰和密碼。</p>
-    <div id="guide"></div>
+  </div></section>
+
+  <section id="p7" class="panel hide"><div class="card">
+    <h2>開始使用</h2>
+    <p>鏡頭與麥克風都測好了。這次只用一個鏡頭，不需要開啟 OBS。</p>
+    <p class="msg" id="appMsg" role="status"></p><div class="apps" id="direct"></div>
+    <div class="acts end"><button class="btn ghost" id="back7">回到檢查</button></div>
   </div></section>
 </main>
 <footer class="wrap"><p>影像與聲音只在這台電腦處理，不會上傳。確認過的縮圖存在這個瀏覽器。<button class="link" id="clear">清除縮圖與紀錄</button></p><p>版本 <span id="ver"></span></p></footer>
-<dialog id="ask" aria-labelledby="askT"><h2 id="askT"></h2><p id="askB"></p><p class="hint" id="askH"></p><div class="acts end"><button class="btn ghost" id="askLater">這次不用，下次提醒我</button><button class="btn" id="askYes">允許</button></div></dialog>
+<dialog id="ask" aria-labelledby="askT"><h2 id="askT"></h2><p id="askB"></p><p class="hint" id="askH"></p><div class="acts end"><button class="btn ghost" id="askLater"></button><button class="btn" id="askYes"></button></div></dialog>
 <div id="lock" class="lock hide" role="alertdialog" aria-live="assertive"><div><div class="spin"></div><p id="lockT"></p><div class="bar"><i id="lockB"></i></div></div></div>
 <script src="core.js"></script><script src="obs.js"></script><script src="app.js"></script>
 </body>

@@ -1,7 +1,13 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v2
+ * 版本：20261228_v3
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v3（2026-12-28）
+ *   ・麥克風預設 100%，並設為 Windows 預設麥克風；系統與程式維持 80%
+ *   ・只用一個鏡頭開 Zoom 或 Teams 時不需要 OBS，第一次照圖設定，之後不再顯示
+ *   ・錄影、試錄 10 秒、YouTube 串流按鈕，開播前要再確認
+ *   ・OBS 連線步驟補上套用，15 秒未偵測到時列出排除方法
+ *   ・修正重新開啟鏡頭後沿用舊判讀結果
  * 20261228_v2（2026-12-28）
  *   ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
  *   ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
@@ -16,7 +22,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261228_v2';
+  const VERSION = '20261228_v3';
   const C = Core, $ = id => document.getElementById(id), STORE = 'obs-live-check';
   const LABEL = { green: '通過', yellow: '注意', red: '未通過', idle: '未檢查' };
   const USES = { yt: 'YouTube 直播', rec: '錄影', zoom: 'Zoom', teams: 'Teams' };
@@ -37,10 +43,12 @@
   }
 
   /* 步驟 */
-  const STEPS = ['準備', '畫面', '聲音', '總檢查', '匯入', '核對'];
+  const STEPS = ['準備', '畫面', '聲音', '總檢查', '匯入', '核對'], SHORT = ['準備', '畫面', '聲音', '總檢查', '開始使用'];
+  const direct = () => C.isDirect([...S.uses], S.slots.filter(s => !s.skip));
   function go(n) {
-    S.step = n; for (let i = 1; i <= 6; i++) $('p' + i).classList.toggle('hide', i !== n);
-    $('steps').replaceChildren(...STEPS.map((t, i) => { const li = el('li', { className: i + 1 === n ? 'on' : i + 1 < n ? 'done' : '' }, el('b', { textContent: i + 1 }), el('span', { textContent: t })); if (i + 1 === n) li.setAttribute('aria-current', 'step'); return li; }));
+    S.step = n; for (let i = 1; i <= 7; i++) $('p' + i).classList.toggle('hide', i !== n);
+    const short = n === 7 || (n < 5 && direct()), at = n === 7 ? 5 : n;
+    $('steps').replaceChildren(...(short ? SHORT : STEPS).map((t, i) => { const li = el('li', { className: i + 1 === at ? 'on' : i + 1 < at ? 'done' : '' }, el('b', { textContent: i + 1 }), el('span', { textContent: t })); if (i + 1 === at) li.setAttribute('aria-current', 'step'); return li; }));
     if (n === 4) lights(); scrollTo(0, 0); enter(n);
   }
 
@@ -55,10 +63,11 @@
     } catch (e) { /* 這個瀏覽器不支援查詢 */ }
     return 'unknown';
   }
-  function ask(kind) {
+  const ask = kind => box(ASK[kind][0], ASK[kind][1], '按「允許」後，瀏覽器會再確認一次。請選「造訪網站時允許」或「允許」，以後就不會再問。', '允許', '這次不用，下次提醒我');
+  function box(title, body, hint, yes, no) {
     return new Promise(ok => {
       const d = $('ask'); if (d.open) return ok(false);
-      $('askT').textContent = ASK[kind][0]; $('askB').textContent = ASK[kind][1]; $('askH').textContent = '按「允許」後，瀏覽器會再確認一次。請選「造訪網站時允許」或「允許」，以後就不會再問。';
+      $('askT').textContent = title; $('askB').textContent = body; $('askH').textContent = hint; $('askYes').textContent = yes; $('askLater').textContent = no;
       let v = false; $('askYes').onclick = () => { v = true; d.close(); }; $('askLater').onclick = () => d.close(); d.onclose = () => ok(v); d.showModal();
     });
   }
@@ -92,9 +101,9 @@
   function enter(n) {
     if (n === 2) { S.closed = false; if (!S.slots.some(s => s.stream)) openCams(); }
     if (n === 3 && !micStream) openMic();
-    if (n === 5 && !obs.ready) probe();
+    if (n === 5 && !obs.ready) probe(); if (n === 7) drawApps();
   }
-  addEventListener('focus', () => { for (const k of ['cam', 'mic']) if (blocked[k] === 'windows') retry(k); });
+  addEventListener('focus', () => { if (S.step >= 6) document.querySelectorAll('.app[data-app]').forEach(c => c.redraw()); for (const k of ['cam', 'mic']) if (blocked[k] === 'windows') retry(k); });
 
   /* 1 準備 */
   function drawPrep() {
@@ -102,7 +111,7 @@
     if (p) {
       const v = x => x < 0 ? '沒有找到' : x === 0 ? '靜音或 0%' : x + '%';
       lv = p.ok ? 'green' : 'red';
-      t = !p.fresh ? '這是較早的結果，請重新執行小工具。' : `系統 ${v(p.sys)}、麥克風 ${v(p.mic)}${p.micName ? '（' + p.micName + '）' : ''}、程式 ${p.n ? v(p.apps) : '目前沒有使用聲音的程式'}。${p.ok ? '' : '有項目沒有調到 80%，請重新執行或手動調整。'}`;
+      t = !p.fresh ? '這是較早的結果，請重新執行小工具。' : `系統 ${v(p.sys)}、麥克風 ${v(p.mic)}${p.micName ? '（' + p.micName + '）' : ''}、程式 ${p.n ? v(p.apps) : '目前沒有使用聲音的程式'}。${p.ok ? '' : '有項目沒有調到指定音量。請重新下載最新的小工具再執行，或手動調整。'}${p.ok && p.def === '0' ? '麥克風沒有自動設為 Windows 預設，之後會提供手動步驟。' : ''}`;
     }
     if (lv !== 'green' && $('manual').checked) { lv = 'yellow'; t = '由你手動調整，網頁無法核對數值。'; }
     S.prepLight = { level: lv, text: t }; b.replaceChildren(el('p', { className: 'note ' + lv, textContent: t }));
@@ -123,7 +132,7 @@
     })); fill(); S.slots.forEach(judge);
   }
   function fill() { for (const s of S.slots) { s.sel.replaceChildren(el('option', { value: '', textContent: S.devs.length ? '請選擇' : '尚未開啟' }), ...S.devs.map((d, i) => { const same = S.devs.filter(x => x.label === d.label).length > 1; return el('option', { value: d.deviceId, textContent: C.parseLabel(d.label).name + (same ? `（第 ${S.devs.slice(0, i + 1).filter(x => x.label === d.label).length} 台）` : '') }); })); s.sel.value = s.id; s.sel.disabled = s.skip || !S.devs.length; } }
-  function stop(s) { if (s.stream) { s.stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); s.stream = null; } if (s.video) { s.video.srcObject = null; s.video.classList.remove('live'); } s.seen = 0; }
+  function stop(s) { if (s.stream) { s.stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); s.stream = null; } if (s.video) { s.video.srcObject = null; s.video.classList.remove('live'); } s.seen = 0; s.pic = ''; /* 不沿用上一次的判讀 */ }
   function stopAll() { S.slots.forEach(s => { stop(s); s.ok = false; s.err = ''; judge(s); }); $('stopCams').disabled = true; }
   async function pick(s, id) {
     const other = S.slots.find(o => o !== s && o.id === id && id), prev = s.id;
@@ -236,8 +245,8 @@
   function lights() {
     const L = [[S.prepLight.level, '音量設定', S.prepLight.text], ...S.slots.map(s => [s.level, s.name, s.text]), [S.mic.level, '麥克風', S.mic.text]];
     const used = S.slots.filter(s => !s.skip), pass = ['green', 'yellow'].includes(S.prepLight.level) && used.length > 0 && used.every(s => s.level === 'green') && S.mic.level === 'green';
-    $('lights').replaceChildren(...L.map(l => row(...l))); $('release').disabled = !pass;
-    say('gate', pass ? '檢查通過。下一步會先放開鏡頭與麥克風，再由 OBS 使用。' : '還不能匯入：請完成標示「未通過」「未檢查」的項目；每路畫面都要勾選「畫面正確」。', !pass); return pass;
+    $('lights').replaceChildren(...L.map(l => row(...l))); $('release').disabled = !pass; $('release').textContent = direct() ? '下一步：開始使用' : '放開鏡頭，前往匯入';
+    say('gate', pass ? direct() ? '檢查通過。這次只用一個鏡頭，不需要 OBS；下一步會放開鏡頭，交給會議軟體使用。' : '檢查通過。下一步會先放開鏡頭與麥克風，再由 OBS 使用。' : '還不能匯入：請完成標示「未通過」「未檢查」的項目；每路畫面都要勾選「畫面正確」。', !pass); return pass;
   }
 
   /* 5 連線與匯入 */
@@ -246,10 +255,13 @@
     if (probing || obs.ready || S.step !== 5) return; probing = true;
     try {
       if (!await allow('obs', 'n5', manual)) return;
+      const t0 = Date.now(); let shown;
       while (S.step === 5 && !obs.ready) {
         const port = +$('port').value.trim(); if (S.busy || document.hidden || !(port > 0 && port < 65536)) { await new Promise(r => setTimeout(r, 1500)); continue; }
         const up = await Obs.probe(port); if (S.step !== 5 || obs.ready) break; if (!up && await perm('obs') === 'denied') return notice('n5', 'obs', 'blocked');
-        $('n5').replaceChildren(el('div', { className: 'alert ' + (up ? 'good' : 'info') }, el('h3', { textContent: up ? '已找到 OBS，請輸入密碼後連線' : '還沒偵測到 OBS，請依下方步驟開啟' })));
+        const st = up ? 'up' : Date.now() - t0 > 15000 ? 'help' : 'wait';
+        if (st !== shown) { shown = st; const e = el('div', { className: 'alert ' + (up ? 'good' : 'info') }, el('h3', { textContent: up ? '已找到 OBS，請輸入密碼後連線' : '還沒偵測到 OBS，請依下方步驟開啟' }));
+          if (st === 'help') e.append(el('ol', {}, ...['確認 OBS 的 WebSocket 設定視窗已按「套用」。', '瀏覽器詢問是否允許連到這台裝置上的程式時，選「允許」。', '按網址列左側的網站設定，確認本機網路存取沒有被封鎖。', '確認下方的連接埠和 OBS 顯示的相同。', '仍不行時，把 OBS 完全關閉再開啟一次。'].map(x => el('li', { textContent: x })))); $('n5').replaceChildren(e); }
         await new Promise(r => setTimeout(r, up ? 8000 : 4000));
       }
       if (obs.ready) $('n5').replaceChildren();
@@ -270,7 +282,7 @@
     $('opts').classList.remove('hide'); $('exists').classList.toggle('hide', S.remap || !S.colls.length); $('doRemap').classList.toggle('hide', !S.colls.length); $('doRemap').textContent = S.remap ? '開始檢查並重新對應' : '重新對應現有設定';
     if (S.remap && !S.colls.length) say('connMsg', '這台 OBS 還沒有「直播檢查台」的設定，請先從第一步完成檢查與匯入。', true);
   }
-  obs.on.close = () => { if (S.step >= 5) { say('connMsg', '與 OBS 的連線中斷，請確認 OBS 已開啟後重新連線。', true); if (S.step === 6) { go(5); $('opts').classList.add('hide'); } } };
+  obs.on.close = () => { if (S.step >= 5) { say('connMsg', '與 OBS 的連線中斷，請確認 OBS 已開啟後重新連線。', true); if (S.step === 6) { S.trial = false; go(5); $('opts').classList.add('hide'); } } };
   const opt = () => { const [w, h] = $('res').value.split('x').map(Number); return { w, h, pipCam: $('pipCam').value, pipPos: $('pipPos').value, skip: S.slots.filter(s => s.skip).map(s => s.key) }; };
   const doImport = () => run('connMsg', '準備匯入', async () => {
     if (!lights()) throw new Error('總檢查還沒通過，請回到檢查。');
@@ -317,7 +329,7 @@
         el('label', { className: 'f' }, '裝置', sel), m.msg, el('label', { className: 'chk' }, ok, '這一路正確')); return m.box;
     })); S.present.forEach(paint);
     $('obsMic').replaceChildren(el('option', { value: '', textContent: '請選擇麥克風' }), ...S.micItems.map(i => el('option', { value: i.itemValue, textContent: i.itemName }))); $('obsMic').value = S.micVal;
-    $('scenes').replaceChildren(...S.sceneNames.map(n => el('button', { className: 'btn ghost sm', textContent: n, onclick: () => obs.call('SetCurrentProgramScene', { sceneName: n }).catch(e => say('mapMsg', e.message, true)) }))); guide(); final();
+    $('scenes').replaceChildren(...S.sceneNames.map(n => el('button', { className: 'btn ghost sm', textContent: n, onclick: () => obs.call('SetCurrentProgramScene', { sceneName: n }).catch(e => say('mapMsg', e.message, true)) }))); drawLaunch(); final();
   }
   function paint(k) {
     const m = S.map[k]; let lv, t;
@@ -343,13 +355,79 @@
   function final() {
     $('obsMicRes').className = 'note ' + S.obsMic.level; $('obsMicRes').textContent = S.obsMic.text;
     const L = S.present.map(k => [S.map[k].level || 'idle', slot(k).name, S.map[k].text || '']); L.push([S.obsMic.level, '麥克風', S.obsMic.text]);
-    S.done = L.every(l => l[0] === 'green'); L.push([S.done ? 'green' : 'red', '結果', S.done ? '可以開始。請再完成下方的人工確認。' : '還有項目沒有通過，先不要開始']);
-    $('final').replaceChildren(...L.map(l => row(...l))); $('save').disabled = !S.done;
+    S.done = L.every(l => l[0] === 'green'); L.push([S.done ? 'green' : 'red', '結果', S.done ? '可以開始，請用下方的按鈕啟動' : '還有項目沒有通過，先不要開始']);
+    $('final').replaceChildren(...L.map(l => row(...l))); $('save').disabled = !S.done; paintRun();
   }
-  function guide() {
-    const T = { yt: ['YouTube 直播', ['第一次使用：OBS「設定」→「串流」選 YouTube，並登入帳號或貼上串流金鑰。', '按「開始串流」，再到 YouTube 工作室確認有畫面和聲音。']], rec: ['錄影', ['按「開始錄製」，先錄十秒並播放，確認有畫面和聲音。', '確認存檔磁碟有足夠空間。']], zoom: ['Zoom', ['在 OBS 按「啟動虛擬攝影機」。', 'Zoom 的攝影機選「OBS Virtual Camera」。', 'Zoom 的麥克風選工作電腦的麥克風，並確認沒有靜音。虛擬攝影機不含聲音。']], teams: ['Teams', ['在 OBS 按「啟動虛擬攝影機」，再開啟 Teams。', '「設定」→「裝置」的相機選「OBS Virtual Camera」。', '麥克風選工作電腦的麥克風，並確認沒有靜音。虛擬攝影機不含聲音。']] };
-    $('guide').replaceChildren(...[...S.uses].filter(u => T[u]).flatMap(u => [el('h3', { textContent: T[u][0] + '：人工確認' }), ...T[u][1].map(x => el('label', { className: 'chk' }, el('input', { type: 'checkbox' }), el('span', { textContent: x })))]));
+  /* 啟動：錄影、串流、會議軟體 */
+  const out = { rec: false, live: false, cam: false, ms: 0 }, B = {};
+  const clock = ms => { const t = Math.floor(ms / 1000), p = x => String(x).padStart(2, '0'); return p(Math.floor(t / 3600)) + ':' + p(Math.floor(t / 60) % 60) + ':' + p(t % 60); };
+  async function status() {
+    const r = await obs.call('GetRecordStatus'); out.rec = r.outputActive; out.ms = r.outputDuration || 0; out.live = (await obs.call('GetStreamStatus')).outputActive;
+    try { out.cam = (await obs.call('GetVirtualCamStatus')).outputActive; } catch (e) { out.cam = false; } paintRun();
   }
+  function paintRun() {
+    if (B.rec) { B.rec.textContent = out.rec ? '停止錄影' : '開始錄影'; B.rec.disabled = !!S.trial || (!out.rec && !S.done); B.trial.disabled = !!S.trial || out.rec || !S.done; if (!S.trial) B.recT.textContent = out.rec ? '錄影中 ' + clock(out.ms) : B.recT.dataset.last || '尚未錄影'; }
+    if (B.live) { B.live.textContent = out.live ? '停止串流' : '開始串流'; B.live.disabled = !out.live && !S.done; B.liveT.textContent = out.live ? '串流中' : '尚未開始串流'; }
+    document.querySelectorAll('#launch .go').forEach(b => { b.disabled = !S.done; });
+  }
+  const act = (b, fn) => async () => { if (b.dataset.on) return; b.dataset.on = 1; say('runMsg', ''); try { await fn(); } catch (e) { say('runMsg', e.message, true); } finally { delete b.dataset.on; if (obs.ready) await status().catch(() => {}); } };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function stopRec() { const p = (await obs.call('StopRecord')).outputPath || ''; if (B.recT) B.recT.dataset.last = p ? '檔案已存到：' + p : '錄影已停止'; return p; }
+  function drawLaunch() {
+    for (const k in B) delete B[k]; const L = [];
+    if (S.uses.has('rec')) {
+      B.rec = el('button', { className: 'btn big' }); B.trial = el('button', { className: 'btn ghost', textContent: '試錄 10 秒' }); B.recT = el('p', { className: 'hint' });
+      B.rec.onclick = act(B.rec, async () => { if (out.rec) await stopRec(); else await obs.call('StartRecord'); });
+      B.trial.onclick = act(B.trial, async () => { await obs.call('StartRecord'); S.trial = true; paintRun(); try { for (let i = 10; i > 0; i--) { B.recT.textContent = `試錄中，請說話，還有 ${i} 秒`; await wait(1000); } } finally { const p = await stopRec(); S.trial = false; say('runMsg', p ? '試錄完成。請播放檔案，確認有畫面和聲音。' : '試錄完成。'); } });
+      L.push(el('div', { className: 'app' }, el('h4', { textContent: '錄影' }), el('div', { className: 'acts' }, B.rec, B.trial), B.recT));
+    }
+    if (S.uses.has('yt')) {
+      B.live = el('button', { className: 'btn big' }); B.liveT = el('p', { className: 'hint' });
+      B.live.onclick = act(B.live, async () => {
+        if (out.live) { if (await box('要停止串流嗎？', '停止後，觀眾就看不到直播。', '', '停止串流', '繼續直播')) await obs.call('StopStream'); return; }
+        if (!await box('要開始串流嗎？', '開始後，影像和聲音會送到 YouTube，可能立刻公開播出。', '請先在 YouTube 工作室確認標題與公開範圍。', '開始串流', '先不要')) return;
+        await obs.call('StartStream'); await wait(5000); await status(); if (!out.live) throw new Error('串流沒有開始。請到 OBS「設定」→「串流」選 YouTube，登入帳號或貼上串流金鑰後再試。');
+      });
+      L.push(el('div', { className: 'app' }, el('h4', { textContent: 'YouTube 直播' }), el('p', { textContent: '第一次使用時，請先在 OBS「設定」→「串流」登入 YouTube。' }), el('div', { className: 'acts' }, el('a', { className: 'btn ghost', href: 'https://studio.youtube.com/', target: '_blank', rel: 'noopener noreferrer', textContent: '開啟 YouTube 工作室' }), B.live), B.liveT));
+    }
+    for (const k of Object.keys(C.APPS)) if (S.uses.has(k)) L.push(appCard(k, C.VCAM, true));
+    if (!L.length) L.push(el('p', { textContent: '準備階段沒有勾選用途。' }));
+    $('launch').replaceChildren(...L); paintRun(); status().catch(() => {});
+  }
+  setInterval(() => { if (S.step === 6 && obs.ready && !S.busy && !S.trial) status().catch(() => {}); }, 1000);
+
+  /* 會議軟體：麥克風跟著 Windows 預設；鏡頭第一次照圖選一次，之後不再顯示 */
+  const HOW = { zoom: ['按右上角的齒輪，或個人頭像 →「設定」', '左邊選「視訊」，「攝影機」選這一個', '左邊選「音訊」，「麥克風」選這一個'], teams: ['按右上角的「⋯」→「設定」', '左邊選「裝置」，「相機」選這一個', '同一頁的「麥克風」選這一個'] };
+  const micName = () => C.cleanMic(S.micLabel || ((S.micItems.find(i => i.itemValue === S.micVal) || {}).itemName));
+  async function micState() { try { return C.defaultMic(await navigator.mediaDevices.enumerateDevices(), micName()); } catch (e) { return 'unknown'; } }
+  const pic = (head, hit) => el('div', { className: 'pic' }, el('span', { textContent: head }), el('span', { className: 'hit', textContent: '✓ ' + hit }));
+  function appCard(k, cam, viaObs) {
+    const A = C.APPS[k], card = el('div', { className: 'app' }); card.dataset.app = k; card.redraw = () => draw(); let redo = false;
+    const done = () => { const d = (store.get().apps || {})[k]; return !redo && d && d.cam === cam; };
+    const put = v => store.put({ apps: { ...store.get().apps, [k]: v } });
+    async function draw() {
+      const ms = await micState(), known = done(), mic = micName() || '工作電腦的麥克風';
+      const go = el('button', { className: 'btn big go', textContent: `套用並開啟 ${A.name}` });
+      go.onclick = async () => {
+        const m = viaObs ? 'runMsg' : 'appMsg'; say(m, '');
+        try { if (viaObs && !(await obs.call('GetVirtualCamStatus').catch(() => { throw new Error('這台電腦的 OBS 沒有虛擬攝影機，請重新安裝 OBS。'); })).outputActive) await obs.call('StartVirtualCam'); } catch (e) { return say(m, e.message, true); }
+        el('a', { href: A.url }).click(); say(m, `正在開啟 ${A.name}。瀏覽器詢問時請按「開啟」；沒有反應時，請從開始功能表開啟。`);
+      };
+      const parts = [el('h4', { textContent: A.name }), el('div', { className: 'acts' }, go)];
+      if (ms === 'diff') parts.push(el('div', { className: 'alert' }, el('h3', { textContent: 'Windows 預設的麥克風不是剛才測試的這一支' }), el('ol', {}, ...['執行「更換麥克風.bat」，選擇「' + mic + '」。', '或按下方按鈕，在「輸入」點選這支麥克風，設為預設的音訊與通訊裝置。', '改好後，這裡會自動更新。'].map(x => el('li', { textContent: x }))), el('a', { className: 'btn sm', href: 'ms-settings:sound', textContent: '開啟聲音設定' })));
+      else if (ms === 'unknown') parts.push(el('p', { className: 'note yellow', textContent: `無法確認 Windows 預設的麥克風，請在 ${A.name} 裡確認麥克風是「${mic}」。` }));
+      if (known) parts.push(el('p', { className: 'note green', textContent: `鏡頭已在這台電腦設定過（${cam}），開啟後即可使用。` + (ms === 'ok' ? '麥克風也是測試過的這一支。' : '麥克風還需要處理。') }), el('button', { className: 'btn ghost sm', textContent: '畫面不對，重新設定', onclick: () => { redo = true; draw(); } }));
+      else {
+        const h = HOW[k], micPick = k === 'zoom' && ms === 'ok' ? '與系統相同' : mic;
+        parts.push(el('p', { textContent: `這台電腦第一次使用，開啟 ${A.name} 後照圖做一次，以後就不用再設定。` }), el('ol', { className: 'how' }, el('li', {}, el('b', { textContent: '1' }), el('p', { textContent: h[0] }), pic(A.name, '設定')), el('li', {}, el('b', { textContent: '2' }), el('p', { textContent: h[1] }), pic(k === 'zoom' ? '攝影機' : '相機', cam)), el('li', {}, el('b', { textContent: '3' }), el('p', { textContent: h[2] }), pic('麥克風', micPick))));
+        if (!viaObs && S.devs.filter(d => C.parseLabel(d.label).name === cam).length > 1) parts.push(el('p', { className: 'note yellow', textContent: '這台電腦有同名的鏡頭，請逐一選選看，直到出現正確的畫面。' }));
+        parts.push(el('button', { className: 'btn', textContent: '我看到自己了', onclick: () => { redo = false; put({ cam }); draw(); } }));
+      }
+      card.replaceChildren(...parts); if (viaObs) paintRun();
+    }
+    draw(); return card;
+  }
+  function drawApps() { const s = S.slots.find(x => !x.skip), cam = C.parseLabel(s.label).name; $('direct').replaceChildren(...Object.keys(C.APPS).filter(k => S.uses.has(k)).map(k => appCard(k, cam, false))); }
   async function download() {
     const cams = {}; for (const k of S.present) cams[k] = { value: S.map[k].value, res: S.map[k].res };
     const name = S.imported.name, json = C.collectionJson({ name, cams, mic: S.micVal, micMul: S.micMul || 1, scenes: C.layout(S.opt) });
@@ -360,13 +438,14 @@
 
   /* 啟動 */
   $('ver').textContent = VERSION;
-  $('uses').append(...Object.entries(USES).map(([k, t]) => el('label', {}, el('input', { type: 'checkbox', checked: S.uses.has(k), onchange: e => { e.target.checked ? S.uses.add(k) : S.uses.delete(k); store.put({ uses: [...S.uses] }); } }), t)));
+  $('uses').append(...Object.entries(USES).map(([k, t]) => el('label', {}, el('input', { type: 'checkbox', checked: S.uses.has(k), onchange: e => { e.target.checked ? S.uses.add(k) : S.uses.delete(k); store.put({ uses: [...S.uses] }); const y = scrollY; go(1); scrollTo(0, y); } }), t)));
   const fs = v => { document.documentElement.dataset.fs = v; $('fs').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); }); store.put({ fs: v }); };
   $('fs').onclick = e => e.target.dataset.v && fs(e.target.dataset.v); fs(saved.fs || 'm');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(+b.dataset.go));
   $('manual').onchange = drawPrep; $('openCams').onclick = () => openCams(true); $('front').onclick = useFront; $('skipRest').onclick = skipRest; $('stopCams').onclick = () => { S.closed = true; stopAll(); notice('n2', 'cam', ''); say('camMsg', '鏡頭已關閉。'); };
   $('openMic').onclick = () => openMic(undefined, true); $('micSel').onchange = e => openMic(e.target.value, true); $('talk').onclick = talk;
-  $('release').onclick = () => { if (!lights()) return; const keep = S.slots.map(s => [s.level, s.text, s.ok]); S.slots.forEach(stop); stopMic(); S.slots.forEach((s, i) => { [s.level, s.text, s.ok] = keep[i]; }); toConnect(false); };
+  $('release').onclick = () => { if (!lights()) return; const keep = S.slots.map(s => [s.level, s.text, s.ok]); S.slots.forEach(stop); stopMic(); S.slots.forEach((s, i) => { [s.level, s.text, s.ok] = keep[i]; }); if (direct()) { if (obs.ready) obs.close(); go(7); } else toConnect(false); };
+  $('back7').onclick = () => go(2);
   $('goRemap').onclick = () => { S.slots.forEach(stop); stopMic(); toConnect(true); }; $('back5').onclick = () => { S.slots.forEach(judge); go(S.remap ? 1 : 2); };
   $('conn').onsubmit = connect; $('doImport').onclick = doImport; $('doRemap').onclick = doRemap; $('save').onclick = download;
   $('rescan').onclick = () => run('mapMsg', '重新偵測裝置', async () => { S.isNew = false; await load(detect, false); });
@@ -375,6 +454,7 @@
   let dc; if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(dc); dc = setTimeout(() => {
     if (S.step === 2 && !S.closed && !['later', 'blocked', 'dismissed', 'windows'].includes(blocked.cam) && free().length) openCams(false, true);
     if (S.step === 3 && !micStream && blocked.mic === 'missing') openMic();
+    if (S.step >= 6) document.querySelectorAll('.app[data-app]').forEach(c => c.redraw());
   }, 900); });
   addEventListener('hashchange', readHash); addEventListener('beforeunload', e => { if (S.busy) e.preventDefault(); });
   drawPrep(); readHash(); drawCams(); go(1);

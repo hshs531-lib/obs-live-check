@@ -1,7 +1,13 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v2
+ * 版本：20261228_v3
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v3（2026-12-28）
+ *   ・麥克風預設 100%，並設為 Windows 預設麥克風；系統與程式維持 80%
+ *   ・只用一個鏡頭開 Zoom 或 Teams 時不需要 OBS，第一次照圖設定，之後不再顯示
+ *   ・錄影、試錄 10 秒、YouTube 串流按鈕，開播前要再確認
+ *   ・OBS 連線步驟補上套用，15 秒未偵測到時列出排除方法
+ *   ・修正重新開啟鏡頭後沿用舊判讀結果
  * 20261228_v2（2026-12-28）
  *   ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
  *   ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
@@ -90,9 +96,9 @@
     }
     return out;
   }
+  const cleanMic = s => (s || '').replace(/^(預設|通訊|Default|Communications)\s*-\s*/i, '').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim();
   function matchMic(items, label) {
-    const clean = s => (s || '').replace(/^(預設|通訊|Default|Communications)\s*-\s*/i, '').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim();
-    const hit = usable(items).filter(i => i.itemValue !== 'default' && i.itemValue !== 'communications' && i.itemName.trim() === clean(label));
+    const hit = usable(items).filter(i => i.itemValue !== 'default' && i.itemValue !== 'communications' && i.itemName.trim() === cleanMic(label));
     return hit.length === 1 ? hit[0].itemValue : '';
   }
   /* 影像判斷：data 為 RGBA */
@@ -175,10 +181,19 @@
   function parsePrep(hash, now) {
     const q = new URLSearchParams((hash || '').replace(/^#/, '')); if (q.get('prep') !== '1') return null;
     const num = k => /^-?\d{1,10}$/.test(q.get(k) || '') ? +q.get(k) : -1, age = now / 1000 - num('t');
-    const r = { sys: num('sys'), mic: num('mic'), apps: num('apps'), n: num('n'), micName: (q.get('m') || '').slice(0, 120), fresh: age > -120 && age < 900 };
+    const r = { def: q.get('def'), sys: num('sys'), mic: num('mic'), apps: num('apps'), n: num('n'), micName: (q.get('m') || '').slice(0, 120), fresh: age > -120 && age < 900 };
     const near = (a, b) => Math.abs(a - b) <= 1;
-    r.ok = r.fresh && near(r.sys, 80) && near(r.mic, 80) && (r.n === 0 || near(r.apps, 80)); return r;
+    r.ok = r.fresh && near(r.sys, 80) && near(r.mic, 100) && (r.n === 0 || near(r.apps, 80)); return r;
   }
-  const api = { SLOTS, MIC, PIP, QUAD, BASE, KIND, VIRTUAL, parseLabel, parseObsId, usable, sameModel, findFront, blockReason, candidates, assignFromTest, remap, matchMic, judgeFrame, judgeMic, toDb, layout, transform, camSettings, collectionJson, profileIni, bitrate, zip, parsePrep };
+  /* 只用一個鏡頭、而且只勾會議軟體時，直接用該鏡頭，不經過 OBS */
+  const APPS = { zoom: { name: 'Zoom', url: 'zoommtg://' }, teams: { name: 'Teams', url: 'msteams://' } }, VCAM = 'OBS Virtual Camera';
+  const isDirect = (uses, used) => uses.length > 0 && uses.every(u => APPS[u]) && used.length === 1;
+  /* 測試過的麥克風是不是 Windows 的一般預設與通訊預設。瀏覽器以 default、communications 兩個項目表示 */
+  function defaultMic(devs, label) {
+    const name = cleanMic(label), get = id => devs.find(d => d.kind === 'audioinput' && d.deviceId === id && d.label);
+    const a = get('default'), b = get('communications'); if (!name || !a) return 'unknown';
+    return [a, b].filter(Boolean).every(d => cleanMic(d.label) === name) ? 'ok' : 'diff';
+  }
+  const api = { APPS, VCAM, isDirect, cleanMic, defaultMic, SLOTS, MIC, PIP, QUAD, BASE, KIND, VIRTUAL, parseLabel, parseObsId, usable, sameModel, findFront, blockReason, candidates, assignFromTest, remap, matchMic, judgeFrame, judgeMic, toDb, layout, transform, camSettings, collectionJson, profileIni, bitrate, zip, parsePrep };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(globalThis);
