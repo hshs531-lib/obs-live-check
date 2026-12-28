@@ -30,6 +30,15 @@ md.enumerateDevices=async()=>[{kind:'videoinput',deviceId:'a',label:'Integrated 
 md.getUserMedia=async c=>{if(!c.video)return g0(c);const v=document.createElement('canvas');v.width=640;v.height=360;const g=v.getContext('2d');let n=0;setInterval(()=>{n++;g.fillStyle='#3c5a3c';g.fillRect(0,0,640,360);g.fillStyle='#eee';g.fillRect(n%600,200,60,60);g.fillRect(50,40,300,90)},50);const s=v.captureStream(20),k=s.getVideoTracks()[0];k.getSettings=()=>({width:1280,height:720,deviceId:'a'});return s}})()'''
 def launch():
     env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required'); return subprocess.Popen([EXE], env=env)
+AUDIO = "Add-Type -TypeDefinition (Get-Content -Raw app/Audio.cs); $A=[LiveCheck.Audio]; "
+def ps(code): return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', AUDIO + code], capture_output=True).stdout.decode('utf-8', 'replace').strip()
+SET = "$A::Read($A::DefaultMic(0)) | Where-Object { $_.Kind -ne 'app' } | ForEach-Object { [void]$A::Set($_.Kind, $_.Id, 0.37, $true) }; "
+GET = "($A::Read($A::DefaultMic(0)) | Where-Object { $_.Kind -ne 'app' } | ForEach-Object { '{0}={1:N2}/{2}' -f $_.Kind, $_.Volume, $_.Muted }) -join ' '"
+if ps('$A::DefaultMic(0)'):
+    # 網頁版的音量小工具，用 Windows 內建的 PowerShell 5.1 執行
+    ok(ps(SET + GET) == 'sys=0.37/True mic=0.37/True', '測試前先調成 37% 並靜音')
+    r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/prep.ps1', '-Url', 'about:blank'], capture_output=True); v = ps(GET); ok(v == 'sys=0.80/False mic=1.00/False', '音量小工具：系統 80%、麥克風 100%、解除靜音', v); print('INFO 小工具', r.returncode, r.stderr[-300:])
+    subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/prep.ps1', '-Restore'], capture_output=True); v = ps(GET); ok(v == 'sys=0.37/True mic=0.37/True', '音量小工具：還原音量與靜音', v)
 with sync_playwright() as pw:
     def attach():
         b = pw.chromium.connect_over_cdp('http://127.0.0.1:9333')
@@ -70,8 +79,7 @@ with sync_playwright() as pw:
         ok(not errs, '沒有程式錯誤', errs[:3])
         if R['mics']:
             host('audio.restore'); L2 = host('audio.list')['r']; ok(not L2['backup'] and [m['isDefault'] for m in L2['mics']] == [m['isDefault'] for m in R['mics']], '還原後沒有殘留紀錄')
-            vol = json.loads(subprocess.run(['powershell', '-NoProfile', '-Command', "$s=Get-Content -Raw app/Audio.cs; Add-Type -TypeDefinition $s; [LiveCheck.Audio]::Read([LiveCheck.Audio]::DefaultMic(0)) | Select-Object Kind,Id,Volume,Muted | ConvertTo-Json"], capture_output=True).stdout.decode('utf-8', 'replace')); vol = vol if isinstance(vol, list) else [vol]
-            now = {v['Id']: v['Volume'] for v in vol}; ok(all(abs(now[i['Id']] - i['Volume']) < .02 for i in bk['items'] if i['Kind'] != 'app' and i['Id'] in now), '另以 PowerShell 5.1 讀取，音量已恢復原值')
+            v = ps(GET); ok(v == 'sys=0.37/True mic=0.37/True', '應用程式還原後，音量與靜音恢復原值', v)
     except Exception: traceback.print_exc(); BAD.append('測試中斷'); print('INFO 頁面', p.inner_text('main')[:600].replace(chr(10), ' / '))
     second = launch(); time.sleep(4); print('INFO 第二次開啟仍在', second.poll() is None)
     subprocess.run(['taskkill', '/F', '/IM', 'ObsLiveCheck.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'obs64.exe'], capture_output=True)

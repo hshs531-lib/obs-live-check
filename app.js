@@ -261,7 +261,7 @@
     } finally { S.micOpening = false; if (S.step !== 3 && S.step !== 4 && micStream) stopMic(); }
   }
   setInterval(() => {
-    if (!micStream) return; an.getFloatTimeDomainData(buf); let p = 0; for (const x of buf) p = Math.max(p, Math.abs(x));
+    if (!micStream || !an) return; an.getFloatTimeDomainData(buf); let p = 0; for (const x of buf) p = Math.max(p, Math.abs(x));
     setMeter($('meter'), hold = Math.max(p, hold * .8)); if (p > 1e-5) zero = Date.now();
     if (test) { test.peak = Math.max(test.peak, p); const left = Math.ceil((test.end - Date.now()) / 1000); if (left > 0) $('micRes').textContent = `請說話，還有 ${left} 秒…`; else { const r = C.judgeMic(test.peak); test = null; $('talk').disabled = false; $('talk').textContent = '重新測試'; setMic(r.level, r.text); } }
     else if (Date.now() - zero > 3000 && S.mic.level !== 'red') setMic('red', '完全沒有訊號，多半是麥克風被靜音。解除後請重新測試。');
