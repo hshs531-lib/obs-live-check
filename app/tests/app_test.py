@@ -31,7 +31,11 @@ md.getUserMedia=async c=>{if(!c.video)return g0(c);const v=document.createElemen
 def launch():
     env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required'); return subprocess.Popen([EXE], env=env)
 with sync_playwright() as pw:
-    proc = launch(); b = until(lambda: pw.chromium.connect_over_cdp('http://127.0.0.1:9333'), 60); ok(b, '應用程式開啟，畫面元件可用')
+    def attach():
+        b = pw.chromium.connect_over_cdp('http://127.0.0.1:9333')
+        if b.contexts and b.contexts[0].pages: return b
+        b.close()
+    proc = launch(); b = until(attach, 60); ok(b, '應用程式開啟，畫面元件可用')
     if not b:
         import urllib.request
         try: print('INFO 除錯埠', urllib.request.urlopen('http://127.0.0.1:9333/json/version', timeout=5).read()[:300])
@@ -68,7 +72,7 @@ with sync_playwright() as pw:
             host('audio.restore'); L2 = host('audio.list')['r']; ok(not L2['backup'] and [m['isDefault'] for m in L2['mics']] == [m['isDefault'] for m in R['mics']], '還原後沒有殘留紀錄')
             vol = json.loads(subprocess.run(['powershell', '-NoProfile', '-Command', "$s=Get-Content -Raw app/Audio.cs; Add-Type -TypeDefinition $s; [LiveCheck.Audio]::Read([LiveCheck.Audio]::DefaultMic(0)) | Select-Object Kind,Id,Volume,Muted | ConvertTo-Json"], capture_output=True).stdout.decode('utf-8', 'replace')); vol = vol if isinstance(vol, list) else [vol]
             now = {v['Id']: v['Volume'] for v in vol}; ok(all(abs(now[i['Id']] - i['Volume']) < .02 for i in bk['items'] if i['Kind'] != 'app' and i['Id'] in now), '另以 PowerShell 5.1 讀取，音量已恢復原值')
-    except Exception: traceback.print_exc(); BAD.append('測試中斷'); p.screenshot(path=str(OUT / 'error.png'))
+    except Exception: traceback.print_exc(); BAD.append('測試中斷'); print('INFO 頁面', p.inner_text('main')[:600].replace(chr(10), ' / '))
     second = launch(); time.sleep(4); print('INFO 第二次開啟仍在', second.poll() is None)
     subprocess.run(['taskkill', '/F', '/IM', 'ObsLiveCheck.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'obs64.exe'], capture_output=True)
 print(f'RESULT 通過 {N}，失敗 {len(BAD)} {BAD}'); sys.exit(1 if BAD else 0)
