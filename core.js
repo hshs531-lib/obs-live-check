@@ -1,7 +1,12 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v1
+ * 版本：20261228_v2
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v2（2026-12-28）
+ *   ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
+ *   ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
+ *   ・被封鎖、被占用、Windows 權限關閉時顯示原因與步驟，解除後自動再試
+ *   ・新增使用這台電腦的前鏡頭、其餘都不使用按鈕
  * 20261228_v1（2026-12-28）
  *   ・四路畫面與麥克風獨立測試，紅黃綠燈總檢查
  *   ・環境準備小工具：系統、麥克風、各程式音量 80% 並解除靜音，可還原
@@ -34,6 +39,16 @@
     const name = dec(i < 0 ? value || '' : value.slice(0, i)), path = i < 0 ? '' : dec(value.slice(i + 1));
     const m = /vid_([0-9a-f]{4})&pid_([0-9a-f]{4})/i.exec(path);
     return { name, path, hw: m ? (m[1] + ':' + m[2]).toLowerCase() : '' };
+  }
+  /* 找內建前鏡頭：排除紅外線、後鏡頭與虛擬攝影機；不是剛好一台就不猜 */
+  function findFront(devs) {
+    const hit = devs.filter(d => /integrated|built-?in|internal|front|facetime|easycamera|truevision|內建|內置|前置|前鏡頭/i.test(d.label) && !/\bir\b|infrared|紅外|rear|\bback\b|後置|後鏡頭/i.test(d.label) && !VIRTUAL.test(d.label));
+    return hit.length === 1 ? hit[0] : null;
+  }
+  /* 設備打不開的原因。state 為瀏覽器權限狀態 */
+  function blockReason(e, state) {
+    if (e.name === 'NotAllowedError') return /system/i.test(e.message || '') || state === 'granted' ? 'windows' : state === 'denied' ? 'blocked' : 'dismissed';
+    return ({ NotReadableError: 'busy', AbortError: 'busy', NotFoundError: 'missing', OverconstrainedError: 'missing' })[e.name] || 'other';
   }
   function usable(items) {
     return (items || []).filter(i => i.itemEnabled !== false && i.itemValue && !VIRTUAL.test(i.itemName));
@@ -164,6 +179,6 @@
     const near = (a, b) => Math.abs(a - b) <= 1;
     r.ok = r.fresh && near(r.sys, 80) && near(r.mic, 80) && (r.n === 0 || near(r.apps, 80)); return r;
   }
-  const api = { SLOTS, MIC, PIP, QUAD, BASE, KIND, VIRTUAL, parseLabel, parseObsId, usable, sameModel, candidates, assignFromTest, remap, matchMic, judgeFrame, judgeMic, toDb, layout, transform, camSettings, collectionJson, profileIni, bitrate, zip, parsePrep };
+  const api = { SLOTS, MIC, PIP, QUAD, BASE, KIND, VIRTUAL, parseLabel, parseObsId, usable, sameModel, findFront, blockReason, candidates, assignFromTest, remap, matchMic, judgeFrame, judgeMic, toDb, layout, transform, camSettings, collectionJson, profileIni, bitrate, zip, parsePrep };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(globalThis);

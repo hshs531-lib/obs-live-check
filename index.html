@@ -1,9 +1,14 @@
 <!DOCTYPE html>
 <!--
   版本紀錄 直播前檢查台 
-  版本：20261228_v1
+  版本：20261228_v2
   
   ── 近 5 版更新概要 ──
+  20261228_v2（2026-12-28）
+    ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
+    ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
+    ・被封鎖、被占用、Windows 權限關閉時顯示原因與步驟，解除後自動再試
+    ・新增使用這台電腦的前鏡頭、其餘都不使用按鈕
   20261228_v1（2026-12-28）
     ・四路畫面與麥克風獨立測試，紅黃綠燈總檢查
     ・環境準備小工具：系統、麥克風、各程式音量 80% 並解除靜音，可還原
@@ -51,8 +56,9 @@
 
   <section id="p2" class="panel hide"><div class="card">
     <h2>檢查四路畫面</h2>
-    <p>逐一確認每格是正確的來源。畫面對調時，直接在選單改選。</p>
-    <div class="acts"><button class="btn" id="openCams">開啟四路畫面</button><button class="btn ghost" id="stopCams" disabled>關閉鏡頭</button></div>
+    <p>進入這一頁會自動開啟鏡頭。逐一確認每格是正確的來源；畫面對調時，直接在選單改選。</p>
+    <div id="n2"></div>
+    <div class="acts"><button class="btn" id="openCams">重新偵測</button><button class="btn ghost" id="front">使用這台電腦的前鏡頭</button><button class="btn ghost hide" id="skipRest">其餘都不使用</button><button class="btn ghost" id="stopCams" disabled>關閉鏡頭</button></div>
     <p class="msg" id="camMsg" role="status"></p>
     <div class="grid" id="cams"></div>
     <div class="acts end"><button class="btn ghost" data-go="1">上一步</button><button class="btn" data-go="3">下一步：檢查聲音</button></div>
@@ -61,8 +67,9 @@
   <section id="p3" class="panel hide"><div class="card">
     <h2>檢查麥克風</h2>
     <p>直播的聲音一律使用這支麥克風。每次都要重新測試，不沿用上次的結果。</p>
+    <div id="n3"></div>
     <div class="two">
-      <div><div class="acts"><button class="btn" id="openMic">開啟麥克風</button></div>
+      <div><div class="acts"><button class="btn" id="openMic">重新開啟麥克風</button></div>
         <label class="f">麥克風<select id="micSel" disabled><option>尚未開啟</option></select></label>
         <div class="meter" role="meter" aria-label="麥克風音量" aria-valuemin="-60" aria-valuemax="0" id="meter"><i></i><b style="left:41.7%"></b></div>
         <p class="hint">線的右側是合適的音量。</p></div>
@@ -79,6 +86,7 @@
 
   <section id="p5" class="panel hide"><div class="card">
     <h2 id="t5">匯入 OBS</h2>
+    <div id="n5"></div>
     <div class="two">
       <div><h3>1. 開啟 OBS 的連線功能</h3><ol><li>現在開啟 OBS。</li><li>選「工具」→「WebSocket 伺服器設定」，勾選「啟用 WebSocket 伺服器」。</li><li>按「顯示連線資訊」，複製密碼貼到這裡。</li></ol><p class="hint">瀏覽器詢問是否允許連到這台裝置上的程式時，請選「允許」。密碼不會儲存。</p></div>
       <form id="conn" autocomplete="off"><h3>2. 連線</h3>
@@ -116,6 +124,7 @@
   </div></section>
 </main>
 <footer class="wrap"><p>影像與聲音只在這台電腦處理，不會上傳。確認過的縮圖存在這個瀏覽器。<button class="link" id="clear">清除縮圖與紀錄</button></p><p>版本 <span id="ver"></span></p></footer>
+<dialog id="ask" aria-labelledby="askT"><h2 id="askT"></h2><p id="askB"></p><p class="hint" id="askH"></p><div class="acts end"><button class="btn ghost" id="askLater">這次不用，下次提醒我</button><button class="btn" id="askYes">允許</button></div></dialog>
 <div id="lock" class="lock hide" role="alertdialog" aria-live="assertive"><div><div class="spin"></div><p id="lockT"></p><div class="bar"><i id="lockB"></i></div></div></div>
 <script src="core.js"></script><script src="obs.js"></script><script src="app.js"></script>
 </body>

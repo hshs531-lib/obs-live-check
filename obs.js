@@ -1,7 +1,12 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v1
+ * 版本：20261228_v2
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v2（2026-12-28）
+ *   ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
+ *   ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
+ *   ・被封鎖、被占用、Windows 權限關閉時顯示原因與步驟，解除後自動再試
+ *   ・新增使用這台電腦的前鏡頭、其餘都不使用按鈕
  * 20261228_v1（2026-12-28）
  *   ・四路畫面與麥克風獨立測試，紅黃綠燈總檢查
  *   ・環境準備小工具：系統、麥克風、各程式音量 80% 並解除靜音，可還原
@@ -17,6 +22,14 @@
   async function sha(s) { const h = new Uint8Array(await root.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); return btoa(String.fromCharCode(...h)); }
 
   class Obs {
+    /* 只看 OBS 有沒有回應，不登入 */
+    static probe(port) {
+      return new Promise(ok => {
+        let ws; const end = v => { clearTimeout(t); ok(v); try { ws.close(); } catch (e) { /* 已關閉 */ } }, t = setTimeout(() => end(false), 20000);
+        try { ws = new WebSocket('ws://127.0.0.1:' + port); } catch (e) { return end(false); }
+        ws.onmessage = () => end(true); ws.onclose = () => end(false);
+      });
+    }
     constructor() { this.pend = new Map(); this.n = 0; this.on = {}; this.ready = false; }
     connect(port, pw) {
       return new Promise((ok, no) => {

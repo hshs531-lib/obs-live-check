@@ -1,7 +1,12 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v1
+ * 版本：20261228_v2
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v2（2026-12-28）
+ *   ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
+ *   ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
+ *   ・被封鎖、被占用、Windows 權限關閉時顯示原因與步驟，解除後自動再試
+ *   ・新增使用這台電腦的前鏡頭、其餘都不使用按鈕
  * 20261228_v1（2026-12-28）
  *   ・四路畫面與麥克風獨立測試，紅黃綠燈總檢查
  *   ・環境準備小工具：系統、麥克風、各程式音量 80% 並解除靜音，可還原
@@ -11,7 +16,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261228_v1';
+  const VERSION = '20261228_v2';
   const C = Core, $ = id => document.getElementById(id), STORE = 'obs-live-check';
   const LABEL = { green: '通過', yellow: '注意', red: '未通過', idle: '未檢查' };
   const USES = { yt: 'YouTube 直播', rec: '錄影', zoom: 'Zoom', teams: 'Teams' };
@@ -36,8 +41,60 @@
   function go(n) {
     S.step = n; for (let i = 1; i <= 6; i++) $('p' + i).classList.toggle('hide', i !== n);
     $('steps').replaceChildren(...STEPS.map((t, i) => { const li = el('li', { className: i + 1 === n ? 'on' : i + 1 < n ? 'done' : '' }, el('b', { textContent: i + 1 }), el('span', { textContent: t })); if (i + 1 === n) li.setAttribute('aria-current', 'step'); return li; }));
-    if (n === 4) lights(); scrollTo(0, 0);
+    if (n === 4) lights(); scrollTo(0, 0); enter(n);
   }
+
+  /* 設備權限：已允許就直接用；還沒決定時先由網頁詢問，選「這次不用」不會變成瀏覽器的封鎖 */
+  const PERM = { cam: ['camera'], mic: ['microphone'], obs: ['loopback-network', 'local-network-access'] }, later = new Set(), agreed = new Set(), blocked = {}, watch = {};
+  const ASK = { cam: ['需要使用攝影機', '要開啟攝影機，才能看到每一路的畫面。'], mic: ['需要使用麥克風', '要開啟麥克風，才能檢查聲音。'], obs: ['需要連到這台電腦的 OBS', '要連到 OBS，才能匯入設定與核對畫面。'] };
+  async function perm(kind) {
+    for (const name of PERM[kind]) try {
+      const p = await navigator.permissions.query({ name });
+      if (!watch[kind]) { watch[kind] = p; p.onchange = () => { if (p.state === 'granted') { later.delete(kind); retry(kind); } }; }
+      return p.state;
+    } catch (e) { /* 這個瀏覽器不支援查詢 */ }
+    return 'unknown';
+  }
+  function ask(kind) {
+    return new Promise(ok => {
+      const d = $('ask'); if (d.open) return ok(false);
+      $('askT').textContent = ASK[kind][0]; $('askB').textContent = ASK[kind][1]; $('askH').textContent = '按「允許」後，瀏覽器會再確認一次。請選「造訪網站時允許」或「允許」，以後就不會再問。';
+      let v = false; $('askYes').onclick = () => { v = true; d.close(); }; $('askLater').onclick = () => d.close(); d.onclose = () => ok(v); d.showModal();
+    });
+  }
+  /* 回傳是否可以開始使用設備；manual 表示由使用者按按鈕觸發 */
+  async function allow(kind, box, manual) {
+    const st = await perm(kind); if (st === 'granted' || st === 'unknown') return true;
+    if (st === 'denied') { notice(box, kind, 'blocked'); return false; }
+    if (agreed.has(kind)) return true; /* 已在網頁按過允許，不再重複詢問 */
+    if ((manual || !later.has(kind)) && await ask(kind)) { later.delete(kind); agreed.add(kind); return true; }
+    later.add(kind); notice(box, kind, 'later'); return false;
+  }
+  const NAME = { cam: '攝影機', mic: '麥克風', obs: 'OBS 連線' };
+  const site = k => ['按網址列左側的網站設定圖示。', `找到「${k === 'obs' ? '本機或區域網路存取' : NAME[k]}」，改成「允許」。`, '改好後，這一頁會自動再試。'];
+  const WHY = {
+    blocked: k => [`瀏覽器封鎖了${NAME[k]}`, site(k)],
+    dismissed: k => [`還沒有允許使用${NAME[k]}`, ['按下方的「再問我一次」。', '瀏覽器詢問時，選「允許」。']],
+    later: k => [`這次先不使用${NAME[k]}`, ['下次開啟檢查台時會再提醒。現在想使用，請按下方的「再問我一次」。']],
+    windows: k => [`Windows 沒有允許瀏覽器使用${NAME[k]}`, ['按下方按鈕開啟 Windows 設定。', `開啟「${NAME[k]}存取」和「允許桌面應用程式存取」。`, '回到這一頁會自動再試。']],
+    busy: k => [k === 'cam' ? '有鏡頭被其他程式占用' : '麥克風被其他程式占用', ['請關閉 OBS、Zoom、Teams 或相機程式。', k === 'cam' ? '仍打不開時，可能是 USB 頻寬不足，請改插其他 USB 孔。' : '再按「重新開啟麥克風」。', '關閉後會自動再試。']],
+    missing: k => [`沒有找到${NAME[k]}`, ['檢查 USB 線與電源。', '插上後會自動重新偵測。']],
+    other: k => [`${NAME[k]}無法開啟`, ['請重新插拔裝置，再按重新偵測。']]
+  };
+  function notice(box, kind, why) {
+    blocked[kind] = why; const b = $(box); if (!why) return b.replaceChildren();
+    const [t, steps] = WHY[why](kind), e = el('div', { className: 'alert' + (why === 'later' || why === 'dismissed' ? ' info' : '') }, el('h3', { textContent: t }), el('ol', {}, ...steps.map(x => el('li', { textContent: x })))); e.setAttribute('role', 'alert');
+    if (why === 'later' || why === 'dismissed') e.append(el('button', { className: 'btn sm', textContent: '再問我一次', onclick: () => retry(kind, true) }));
+    if (why === 'windows') e.append(el('a', { className: 'btn sm', href: kind === 'cam' ? 'ms-settings:privacy-webcam' : 'ms-settings:privacy-microphone', textContent: '開啟 Windows 設定' }));
+    b.replaceChildren(e);
+  }
+  function retry(kind, manual) { if (kind === 'cam' && S.step === 2) openCams(manual); if (kind === 'mic' && S.step === 3) openMic(undefined, manual); if (kind === 'obs' && S.step === 5) probe(manual); }
+  function enter(n) {
+    if (n === 2) { S.closed = false; if (!S.slots.some(s => s.stream)) openCams(); }
+    if (n === 3 && !micStream) openMic();
+    if (n === 5 && !obs.ready) probe();
+  }
+  addEventListener('focus', () => { for (const k of ['cam', 'mic']) if (blocked[k] === 'windows') retry(k); });
 
   /* 1 準備 */
   function drawPrep() {
@@ -53,12 +110,12 @@
   function readHash() { const p = C.parsePrep(location.hash, Date.now()); if (p) { S.prep = p; history.replaceState(null, '', location.pathname + location.search); drawPrep(); } }
 
   /* 2 畫面 */
-  const camErr = e => ({ NotAllowedError: '鏡頭權限被封鎖。請點網址列左側的圖示，將攝影機改為允許。', NotReadableError: '鏡頭被其他程式占用，或 USB 頻寬不足。請關閉 OBS 與相機程式，或改插其他 USB 孔。', NotFoundError: '找不到這台裝置，請檢查 USB 線。', OverconstrainedError: '找不到這台裝置，請檢查 USB 線。', AbortError: '鏡頭無法啟動，請重新插拔後再試。' })[e.name] || '鏡頭無法開啟：' + e.name;
+  const CAMTXT = { blocked: '瀏覽器封鎖了攝影機', dismissed: '還沒有允許使用攝影機', windows: 'Windows 沒有允許使用攝影機', busy: '鏡頭被其他程式占用，或 USB 頻寬不足', missing: '找不到這台裝置，請檢查 USB 線', other: '鏡頭無法開啟，請重新插拔' };
   function drawCams() {
     $('cams').replaceChildren(...S.slots.map(s => {
       const v = el('video', { muted: true, playsInline: true, autoplay: true }), sel = el('select', { onchange: () => pick(s, sel.value) });
       sel.setAttribute('aria-label', s.name + '的裝置'); s.video = v; s.sel = sel; v.setAttribute('aria-label', s.name + '即時畫面');
-      const ok = el('input', { type: 'checkbox', onchange: () => { s.ok = ok.checked; if (s.ok) snap(s); judge(s); } }), sk = el('input', { type: 'checkbox', checked: s.skip, onchange: () => { s.skip = sk.checked; if (s.skip) { stop(s); s.id = ''; } judge(s); fill(); } });
+      const ok = el('input', { type: 'checkbox', onchange: () => { s.ok = ok.checked; if (s.ok) snap(s); judge(s); } }), sk = el('input', { type: 'checkbox', checked: s.skip, onchange: () => { s.skip = sk.checked; s.err = ''; if (s.skip) { stop(s); s.id = ''; } judge(s); fill(); camNotice(); if (!s.skip) openCams(false, true); } }); s.skBox = sk;
       s.okBox = ok; s.head = el('span'); s.msg = el('p', { className: 'hint' }); s.ph = el('span');
       s.box = el('div', { className: 'slot' }, el('header', {}, el('h3', { textContent: s.name }), s.head), el('div', { className: 'view' }, v, s.ph), el('label', { className: 'f' }, '裝置', sel), s.msg,
         el('div', { className: 'checks' }, el('label', { className: 'chk' }, ok, '畫面正確'), el('label', { className: 'chk' }, sk, '這次不使用')));
@@ -72,17 +129,17 @@
     const other = S.slots.find(o => o !== s && o.id === id && id), prev = s.id;
     stop(s); s.ok = false; s.id = id;
     if (other) { stop(other); other.id = prev; other.ok = false; }
-    fill(); await start(s); if (other) await start(other);
+    fill(); await start(s); if (other) await start(other); camNotice();
   }
   async function start(s) {
-    s.err = ''; const d = S.devs.find(x => x.deviceId === s.id); s.label = d ? d.label : ''; if (!d || s.skip) return judge(s);
+    s.err = ''; s.why = ''; const d = S.devs.find(x => x.deviceId === s.id); s.label = d ? d.label : ''; if (!d || s.skip) return judge(s);
     const tok = s.tok = {}; s.wait = true; judge(s);
     try {
       const st = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: s.id }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, resizeMode: 'none' } });
       if (s.tok !== tok || s.id !== d.deviceId) return st.getTracks().forEach(t => t.stop());
       s.stream = st; const t = st.getVideoTracks()[0], g = t.getSettings(); s.res = g.width + 'x' + g.height; s.video.srcObject = st; s.video.play().catch(() => {}); s.t0 = Date.now(); s.seen = 0; s.last = -1;
-      t.onended = () => { stop(s); s.ok = false; s.err = '裝置已中斷，請檢查 USB 線後重新選擇。'; judge(s); };
-    } catch (e) { s.err = camErr(e); } finally { s.wait = false; judge(s); }
+      t.onended = () => { stop(s); s.ok = false; s.why = 'missing'; s.err = '裝置已中斷，請檢查 USB 線。插回後會自動重新偵測'; judge(s); camNotice(); };
+    } catch (e) { s.why = C.blockReason(e, await perm('cam')); s.err = CAMTXT[s.why]; } finally { s.wait = false; judge(s); }
   }
   const cv = el('canvas', { width: 64, height: 36 }), cx = cv.getContext('2d', { willReadFrequently: true });
   function look(src) { cx.drawImage(src, 0, 0, 64, 36); return C.judgeFrame(cx.getImageData(0, 0, 64, 36).data); }
@@ -92,7 +149,7 @@
     let lv = 'red', t = '';
     if (s.skip) { lv = 'yellow'; t = '這次不使用，不會建立這一路的場景'; }
     else if (s.err) t = s.err;
-    else if (!s.stream) { lv = S.devs.length && !s.wait ? 'red' : 'idle'; t = s.wait ? '正在開啟…' : S.devs.length ? '沒有畫面，請選擇裝置' : '尚未開啟'; }
+    else if (!s.stream) { lv = S.devs.length && !s.wait ? 'red' : 'idle'; t = s.wait ? '正在開啟…' : S.devs.length ? '沒有分配到裝置，請從選單選擇或勾選「這次不使用」' : S.opening ? '正在偵測裝置…' : '尚未開啟'; }
     else if (s.pic === 'none') t = '沒有畫面，裝置沒有送出影像';
     else if (s.pic === 'black') t = '畫面全黑，請檢查鏡頭蓋或筆電輸出';
     else if (s.pic === 'flat') t = '畫面只有單一顏色，可能沒有訊號';
@@ -101,7 +158,7 @@
     else { lv = 'green'; t = `已確認（${s.res.replace('x', '×')}）`; }
     if (lv === 'red' || lv === 'idle') s.ok = false;
     s.level = lv; s.text = t; if (!s.box) return;
-    s.box.className = 'slot ' + lv; s.head.replaceChildren(tag(lv, s.wait ? '開啟中' : '')); s.msg.textContent = t; s.ph.textContent = s.skip ? '不使用' : s.wait ? '正在開啟…' : '沒有畫面'; s.okBox.checked = s.ok; s.okBox.disabled = !s.stream || s.skip || !['ok'].includes(s.pic);
+    s.box.className = 'slot ' + lv; s.head.replaceChildren(tag(lv, s.wait ? '開啟中' : '')); s.msg.textContent = t; s.ph.textContent = s.skip ? '不使用' : s.wait || S.opening ? '正在開啟…' : S.closed ? '鏡頭已關閉，按「重新偵測」可再開啟' : !S.devs.length ? '尚未開啟，請看上方說明' : s.id ? '沒有畫面' : '沒有分配裝置'; s.okBox.checked = s.ok; s.okBox.disabled = !s.stream || s.skip || !['ok'].includes(s.pic);
   }
   setInterval(() => {
     for (const s of S.slots) if (s.stream) {
@@ -111,39 +168,60 @@
     }
     if (S.step === 4) lights();
   }, 700);
-  async function openCams() {
-    if (!navigator.mediaDevices) return say('camMsg', '這個瀏覽器不支援鏡頭測試，請用 Chrome 或 Edge 開啟正式網址。', true);
-    if (obs.ready) { obs.close(); say('camMsg', '已與 OBS 斷線。請先關閉 OBS，再開啟畫面。'); }
-    $('openCams').disabled = true;
-    try {
-      S.slots.forEach(stop);
-      const first = await navigator.mediaDevices.getUserMedia({ video: true }).catch(e => { if (e.name === 'NotAllowedError' || e.name === 'NotFoundError') throw e; return null; });
-      if (first) first.getTracks().forEach(t => t.stop());
-      S.devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId && !C.VIRTUAL.test(d.label));
-      const used = new Set(S.slots.map(s => S.devs.some(d => d.deviceId === s.id) ? s.id : '').filter(Boolean));
-      for (const s of S.slots) if (!s.skip && !used.has(s.id)) { const d = S.devs.find(x => !used.has(x.deviceId)); s.id = d ? d.deviceId : ''; if (d) used.add(d.deviceId); }
-      fill(); $('stopCams').disabled = false;
-      for (const s of S.slots) await start(s);
-      say('camMsg', S.devs.length < 4 ? `目前只找到 ${S.devs.length} 台影像裝置，應該要有 4 台。請檢查 USB 線，或勾選「這次不使用」。` : `找到 ${S.devs.length} 台影像裝置。`, S.devs.length < 4);
-    } catch (e) { say('camMsg', camErr(e), true); } finally { $('openCams').disabled = false; $('openCams').textContent = '重新偵測並開啟'; }
+  const free = () => S.slots.filter(s => !s.skip && !s.stream);
+  function camNotice() {
+    const w = S.slots.filter(s => !s.skip && s.err).map(s => s.why), why = ['windows', 'blocked', 'dismissed', 'busy', 'missing', 'other'].find(x => w.includes(x));
+    notice('n2', 'cam', why || (S.devs.length ? '' : 'missing')); $('skipRest').classList.toggle('hide', !S.devs.length || !free().length || free().length === S.slots.length);
   }
+  async function listCams() { S.devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId && !C.VIRTUAL.test(d.label)); }
+  /* keep：保留正在播放的畫面，只補上缺少的 */
+  async function openCams(manual, keep) {
+    if (S.opening) return; if (!navigator.mediaDevices) return say('camMsg', '這個瀏覽器不支援鏡頭測試，請用 Chrome 或 Edge 開啟正式網址。', true);
+    S.opening = true; S.closed = false; $('openCams').disabled = true; notice('n2', 'cam', ''); say('camMsg', '');
+    if (!keep) S.slots.forEach(s => { stop(s); s.err = ''; }); S.slots.forEach(judge);
+    try {
+      if (!await allow('cam', 'n2', manual)) return;
+      if (obs.ready) obs.close();
+      try {
+        if (!keep) { const first = await navigator.mediaDevices.getUserMedia({ video: true }); first.getTracks().forEach(t => t.stop()); }
+      } catch (e) { const why = C.blockReason(e, await perm('cam')); if (why !== 'busy' && why !== 'other') { S.devs = []; fill(); return notice('n2', 'cam', why); } }
+      if (S.step !== 2) return; await listCams();
+      const used = new Set(S.slots.filter(s => S.devs.some(d => d.deviceId === s.id)).map(s => s.id));
+      const todo = S.slots.filter(s => !s.skip && !s.stream);
+      for (const s of todo) if (!s.id || !S.devs.some(d => d.deviceId === s.id)) { const d = S.devs.find(x => !used.has(x.deviceId)); s.id = d ? d.deviceId : ''; if (d) used.add(d.deviceId); else s.err = ''; }
+      S.slots.filter(s => s.skip).forEach(s => { s.id = ''; }); fill(); $('stopCams').disabled = false;
+      for (const s of todo) { if (S.step !== 2 || S.closed) break; await start(s); }
+      const n = S.slots.filter(s => !s.skip).length; say('camMsg', S.devs.length < n ? `找到 ${S.devs.length} 台影像裝置。其他裝置插上後會自動出現；用不到的可按「其餘都不使用」。` : `找到 ${S.devs.length} 台影像裝置。`); camNotice();
+    } finally { S.opening = false; $('openCams').disabled = false; S.slots.forEach(judge); }
+  }
+  async function useFront() {
+    if (!S.devs.length) await openCams(true); if (!S.devs.length) return;
+    const d = C.findFront(S.devs); if (!d) return say('camMsg', '認不出哪一台是這台電腦的前鏡頭，請從「攝影機 1」的選單選擇。', true);
+    const s = S.slots[0]; if (s.skip) { s.skip = false; s.skBox.checked = false; } if (s.id !== d.deviceId || !s.stream) await pick(s, d.deviceId); say('camMsg', '攝影機 1 已使用這台電腦的前鏡頭。'); camNotice();
+  }
+  function skipRest() { for (const s of free()) { stop(s); s.skip = true; s.id = ''; s.err = ''; s.skBox.checked = true; judge(s); } fill(); camNotice(); say('camMsg', '其餘已設為這次不使用。'); }
+  /* 被占用時每 8 秒再試一次 */
+  setInterval(() => { if (S.step !== 2 || S.opening || S.closed) return; const b = S.slots.filter(s => s.why === 'busy' && !s.stream && !s.skip && !s.wait); if (b.length) (async () => { S.opening = true; try { for (const s of b) await start(s); } finally { S.opening = false; S.slots.forEach(judge); camNotice(); } })(); }, 8000);
 
   /* 3 聲音 */
   let ac, an, buf, micStream, zero = 0, hold = 0, test = null;
   const setMic = (level, text) => { S.mic = { level, text }; $('micRes').className = 'note ' + level; $('micRes').textContent = text; };
   function stopMic() { if (micStream) micStream.getTracks().forEach(t => { t.onended = null; t.stop(); }); micStream = null; test = null; $('talk').disabled = true; setMeter($('meter'), 0); }
-  async function openMic(id) {
-    stopMic(); setMic('idle', '尚未測試');
+  async function openMic(id, manual) {
+    if (S.micOpening) return; S.micOpening = true; stopMic(); setMic('idle', '尚未測試'); notice('n3', 'mic', '');
+    try {
+    if (!await allow('mic', 'n3', manual)) return;
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const t = micStream.getAudioTracks()[0]; S.micLabel = t.label; t.onended = () => { stopMic(); setMic('red', '麥克風已中斷，請檢查連接後重新開啟。'); };
+      const t = micStream.getAudioTracks()[0]; S.micLabel = t.label; t.onended = () => { stopMic(); setMic('red', '麥克風已中斷'); notice('n3', 'mic', 'missing'); };
       t.onmute = () => setMic('red', '麥克風被系統靜音，請解除後重新測試。');
       S.mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
       $('micSel').replaceChildren(...S.mics.map(d => el('option', { value: d.deviceId, textContent: d.label }))); $('micSel').value = t.getSettings().deviceId; $('micSel').disabled = false;
-      ac = ac || new AudioContext(); await ac.resume(); an = ac.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize); ac.createMediaStreamSource(micStream).connect(an);
-      zero = Date.now(); $('talk').disabled = false; $('openMic').textContent = '重新開啟麥克風';
+      ac = ac || new AudioContext(); ac.resume(); an = ac.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize); ac.createMediaStreamSource(micStream).connect(an);
+      zero = Date.now(); $('talk').disabled = false;
       const p = S.prep; if (p && p.micName && !t.label.includes(p.micName)) setMic('idle', `小工具調整的是「${p.micName}」，這裡選的是另一支。請確認選對麥克風，再開始測試。`);
-    } catch (e) { setMic('red', e.name === 'NotAllowedError' ? '麥克風權限被封鎖。請檢查網址列的網站設定，以及 Windows 的麥克風權限。' : e.name === 'NotFoundError' ? '找不到麥克風，請檢查連接。' : '麥克風無法開啟，可能被其他程式獨占。'); }
+    } catch (e) { const why = C.blockReason(e, await perm('mic')); notice('n3', 'mic', why); setMic('red', '麥克風沒有開啟，請依上方說明處理'); }
+    } finally { S.micOpening = false; if (S.step !== 3 && S.step !== 4 && micStream) stopMic(); }
   }
   setInterval(() => {
     if (!micStream) return; an.getFloatTimeDomainData(buf); let p = 0; for (const x of buf) p = Math.max(p, Math.abs(x));
@@ -163,6 +241,20 @@
   }
 
   /* 5 連線與匯入 */
+  let probing = false;
+  async function probe(manual) {
+    if (probing || obs.ready || S.step !== 5) return; probing = true;
+    try {
+      if (!await allow('obs', 'n5', manual)) return;
+      while (S.step === 5 && !obs.ready) {
+        const port = +$('port').value.trim(); if (S.busy || document.hidden || !(port > 0 && port < 65536)) { await new Promise(r => setTimeout(r, 1500)); continue; }
+        const up = await Obs.probe(port); if (S.step !== 5 || obs.ready) break; if (!up && await perm('obs') === 'denied') return notice('n5', 'obs', 'blocked');
+        $('n5').replaceChildren(el('div', { className: 'alert ' + (up ? 'good' : 'info') }, el('h3', { textContent: up ? '已找到 OBS，請輸入密碼後連線' : '還沒偵測到 OBS，請依下方步驟開啟' })));
+        await new Promise(r => setTimeout(r, up ? 8000 : 4000));
+      }
+      if (obs.ready) $('n5').replaceChildren();
+    } finally { probing = false; }
+  }
   function toConnect(remap) {
     S.remap = remap; $('t5').textContent = remap ? '連線到 OBS，檢查裝置' : '匯入 OBS';
     $('doImport').classList.toggle('hide', remap); $('opts').classList.toggle('hide', !obs.ready); $('opts').querySelector('.row').classList.toggle('hide', remap); go(5); if (obs.ready) after();
@@ -170,7 +262,8 @@
   async function connect(ev) {
     ev.preventDefault(); const port = $('port').value.trim();
     if (!/^\d{1,5}$/.test(port) || +port < 1 || +port > 65535) return say('connMsg', '連接埠要是 1 到 65535 的數字，預設是 4455。', true);
-    await run('connMsg', '連線到 OBS', async () => { if (obs.ready) obs.close(); await obs.connect(port, $('pw').value); $('pw').value = ''; const v = await obs.call('GetVersion'); say('connMsg', `已連線，OBS 版本 ${v.obsVersion}`); await after(); });
+    if (!await allow('obs', 'n5', true)) return;
+    await run('connMsg', '連線到 OBS', async () => { if (obs.ready) obs.close(); await obs.connect(port, $('pw').value); $('pw').value = ''; const v = await obs.call('GetVersion'); $('n5').replaceChildren(); say('connMsg', `已連線，OBS 版本 ${v.obsVersion}`); await after(); });
   }
   async function after() {
     const l = await obs.call('GetSceneCollectionList'); S.colls = l.sceneCollections.filter(n => n === C.BASE || /^直播檢查台 \d+$/.test(n)); S.cur = l.currentSceneCollectionName;
@@ -271,15 +364,18 @@
   const fs = v => { document.documentElement.dataset.fs = v; $('fs').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); }); store.put({ fs: v }); };
   $('fs').onclick = e => e.target.dataset.v && fs(e.target.dataset.v); fs(saved.fs || 'm');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(+b.dataset.go));
-  $('manual').onchange = drawPrep; $('openCams').onclick = openCams; $('stopCams').onclick = () => { stopAll(); say('camMsg', '鏡頭已關閉。'); };
-  $('openMic').onclick = () => openMic(); $('micSel').onchange = e => openMic(e.target.value); $('talk').onclick = talk;
+  $('manual').onchange = drawPrep; $('openCams').onclick = () => openCams(true); $('front').onclick = useFront; $('skipRest').onclick = skipRest; $('stopCams').onclick = () => { S.closed = true; stopAll(); notice('n2', 'cam', ''); say('camMsg', '鏡頭已關閉。'); };
+  $('openMic').onclick = () => openMic(undefined, true); $('micSel').onchange = e => openMic(e.target.value, true); $('talk').onclick = talk;
   $('release').onclick = () => { if (!lights()) return; const keep = S.slots.map(s => [s.level, s.text, s.ok]); S.slots.forEach(stop); stopMic(); S.slots.forEach((s, i) => { [s.level, s.text, s.ok] = keep[i]; }); toConnect(false); };
   $('goRemap').onclick = () => { S.slots.forEach(stop); stopMic(); toConnect(true); }; $('back5').onclick = () => { S.slots.forEach(judge); go(S.remap ? 1 : 2); };
   $('conn').onsubmit = connect; $('doImport').onclick = doImport; $('doRemap').onclick = doRemap; $('save').onclick = download;
   $('rescan').onclick = () => run('mapMsg', '重新偵測裝置', async () => { S.isNew = false; await load(detect, false); });
   $('obsMic').onchange = e => run('mapMsg', '更換麥克風', async () => { S.micVal = e.target.value; await obs.setMic(S.micVal, S.micMul); S.obsPeak = 0; S.obsMic = { level: 'idle', text: S.micVal ? '請對麥克風說話' : '請選擇麥克風' }; final(); });
   $('clear').onclick = () => { try { localStorage.removeItem(STORE); } catch (e) { /* 略過 */ } S.slots.forEach(s => { s.snap = ''; }); $('clear').textContent = '已清除'; };
-  if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { if (S.step === 2 && S.devs.length) say('camMsg', '偵測到裝置變動，請按「重新偵測並開啟」。', true); });
+  let dc; if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(dc); dc = setTimeout(() => {
+    if (S.step === 2 && !S.closed && !['later', 'blocked', 'dismissed', 'windows'].includes(blocked.cam) && free().length) openCams(false, true);
+    if (S.step === 3 && !micStream && blocked.mic === 'missing') openMic();
+  }, 900); });
   addEventListener('hashchange', readHash); addEventListener('beforeunload', e => { if (S.busy) e.preventDefault(); });
   drawPrep(); readHash(); drawCams(); go(1);
 })();

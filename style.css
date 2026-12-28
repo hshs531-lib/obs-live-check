@@ -1,7 +1,12 @@
 /** 版本紀錄 直播前檢查台 
- * 版本：20261228_v1
+ * 版本：20261228_v2
  *
  * ── 近 5 版更新概要 ──
+ * 20261228_v2（2026-12-28）
+ *   ・進入畫面、聲音、匯入頁時自動開啟鏡頭與麥克風、偵測 OBS
+ *   ・已允許就不再詢問；第一次可選允許或這次不用，下次再提醒
+ *   ・被封鎖、被占用、Windows 權限關閉時顯示原因與步驟，解除後自動再試
+ *   ・新增使用這台電腦的前鏡頭、其餘都不使用按鈕
  * 20261228_v1（2026-12-28）
  *   ・四路畫面與麥克風獨立測試，紅黃綠燈總檢查
  *   ・環境準備小工具：系統、麥克風、各程式音量 80% 並解除靜音，可還原
@@ -53,6 +58,8 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--main);flex:none;m
 .lights{list-style:none;margin:8px 0;padding:0}.lights li{display:grid;grid-template-columns:4.6em 9em 1fr;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.lights .tag{text-align:center}
 details{margin:12px 0}summary{cursor:pointer;font-weight:600;min-height:var(--ctl);display:flex;align-items:center}summary::before{content:'＋';margin-inline-end:6px}details[open] summary::before{content:'－'}
 #guide h3{margin-top:18px}footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 20px;color:var(--mute);font-size:var(--note);padding:6px 0 30px}footer p{margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:0 8px}
+dialog{border:1px solid var(--line);border-top:6px solid var(--main);border-radius:16px;background:var(--card);color:var(--ink);padding:22px 24px;width:min(480px,92vw)}dialog::backdrop{background:rgba(62,58,54,.5)}
+.alert{border-radius:12px;padding:14px 18px;margin:12px 0;background:var(--acc-bg);border-inline-start:6px solid var(--acc)}.alert.info{background:var(--sand-bg);border-color:var(--sand)}.alert.good{background:var(--sup);border-color:var(--main)}.alert ol{margin-bottom:4px}
 .lock{position:fixed;inset:0;z-index:90;background:rgba(244,241,236,.88);display:grid;place-items:center;cursor:progress}.lock>div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px 34px;text-align:center;width:min(380px,90vw)}
 .spin{width:36px;height:36px;margin:0 auto 12px;border:4px solid var(--line);border-top-color:var(--main);border-radius:50%;animation:s .9s linear infinite}@keyframes s{to{transform:rotate(360deg)}}.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--main)}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
